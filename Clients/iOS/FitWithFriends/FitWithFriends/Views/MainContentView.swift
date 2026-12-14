@@ -37,7 +37,7 @@ struct MainContentView: View {
                 set: { _ in }
                )) {
             Button("Update Now") {
-                if let url = URL(string: "https://apps.apple.com/app/id6451087375") {
+                if let url = URL(string: "https://apps.apple.com/app/id1620795451") {
                     UIApplication.shared.open(url)
                 }
             }
@@ -50,7 +50,7 @@ struct MainContentView: View {
                 set: { _ in versionViewModel.dismissRecommendedAlert() }
                )) {
             Button("Update Now") {
-                if let url = URL(string: "https://apps.apple.com/app/id6451087375") {
+                if let url = URL(string: "https://apps.apple.com/app/id1620795451") {
                     UIApplication.shared.open(url)
                 }
             }
