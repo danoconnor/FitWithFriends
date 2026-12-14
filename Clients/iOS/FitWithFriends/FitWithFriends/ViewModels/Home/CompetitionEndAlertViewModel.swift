@@ -237,7 +237,7 @@ class CompetitionEndAlertViewModel: ObservableObject {
 
     /// App Store listing for Fit with Friends — the payload attached to a shared result so
     /// recipients can download the app.
-    static let appStoreURL = "https://apps.apple.com/app/id6451087375"
+    static let appStoreURL = "https://apps.apple.com/app/id1620795451"
 
     /// Hype-friend result sentence that accompanies the shared result card. Trophy emoji is
     /// earned only on a win, matching the rest of the design's voice.
