@@ -98,7 +98,24 @@ lane :watch_screenshots do
       basename=$(basename "$png" .png)
       clean_name="${basename#*.}"
       [ "$clean_name" = "$basename" ] && clean_name="$basename"
-      cp "$png" "$output_dir/${clean_name}.png"
+      out="$output_dir/${clean_name}.png"
+      cp "$png" "$out"
+      # The snapshots render at the simulator's screen scale (3x on the
+      # iPhone simulator), but App Store Connect wants the watch's own pixel
+      # size, which equals the point size used in WatchScreenshotTests.
+      case "$clean_name" in
+        *_APP_WATCH_ULTRA)     tw=410; th=502 ;;
+        *_APP_WATCH_SERIES_10) tw=416; th=496 ;;
+        *_APP_WATCH_SERIES_7)  tw=396; th=484 ;;
+        *) echo "Skipping $clean_name: unknown watch size"; rm -f "$out"; continue ;;
+      esac
+      sips --resampleHeightWidth "$th" "$tw" "$out" >/dev/null
+      w=$(sips -g pixelWidth "$out" | awk '/pixelWidth/{print $2}')
+      h=$(sips -g pixelHeight "$out" | awk '/pixelHeight/{print $2}')
+      if [ "$w" != "$tw" ] || [ "$h" != "$th" ]; then
+        echo "Resize failed for $clean_name (${w}x${h}, wanted ${tw}x${th})"
+        exit 1
+      fi
       count=$((count + 1))
     done
     echo "Collected $count watch screenshot(s) into $output_dir"

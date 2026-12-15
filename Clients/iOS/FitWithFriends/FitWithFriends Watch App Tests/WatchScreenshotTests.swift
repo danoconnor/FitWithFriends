@@ -26,8 +26,8 @@ final class WatchScreenshotTests: XCTestCase {
     /// accepted for every watch device class via App Store Connect scaling.
     private let watchDevices: [WatchDevice] = [
         WatchDevice(name: "APP_WATCH_ULTRA",     width: 410, height: 502),
-        WatchDevice(name: "APP_WATCH_SERIES_10", width: 396, height: 484),
-        WatchDevice(name: "APP_WATCH_SERIES_7",  width: 352, height: 430)
+        WatchDevice(name: "APP_WATCH_SERIES_10", width: 416, height: 496),
+        WatchDevice(name: "APP_WATCH_SERIES_7",  width: 396, height: 484)
     ]
 
     private var recordMode: Bool {
