@@ -3,6 +3,8 @@ import * as RequestUtilities from '../testUtilities/testRequestUtilities';
 import * as CompetitionQueries from '../../sql/competitions.queries';
 import { convertUserIdToBuffer } from '../../utilities/userHelpers';
 import { CompetitionState } from '../../utilities/enums/CompetitionState';
+import * as UserQueries from '../../sql/users.queries';
+import { getBotRoster, getBotRosterSize, dateOnlyToUtcMidnight } from '../../utilities/botActivitySimulator';
 
 /*
     Integration tests for the /admin routes
@@ -23,6 +25,40 @@ function getTaskResult(response: any, taskName: string): string | undefined {
 
 function getTaskWarning(response: any, taskName: string): string | undefined {
     return response.data?.warnings?.find((w: any) => w.name === taskName)?.warning;
+}
+
+// The bots that should be in a public competition by `now`, worked out the same way the server does
+async function expectedBotsInCompetition(competitionId: string, now: Date): Promise<string[]> {
+    const competition = (await TestSQL.getCompetition({ competitionId }))[0];
+    const allBotIds = (await UserQueries.getBotUsers()).map(bot => bot.userId);
+    return getBotRoster(competitionId, allBotIds, dateOnlyToUtcMidnight(competition.start_date))
+        .filter(entry => entry.joinAt.getTime() <= now.getTime())
+        .map(entry => entry.userId)
+        .sort();
+}
+
+async function botsInCompetition(competitionId: string): Promise<string[]> {
+    const allBotIds = new Set((await UserQueries.getBotUsers()).map(bot => bot.userId));
+    const members = await TestSQL.getUsersInCompetition({ competitionId });
+    return members.map(u => Buffer.from(u.user_id).toString('hex')).filter(id => allBotIds.has(id)).sort();
+}
+
+async function createBots(count: number, lastName: string): Promise<string[]> {
+    const ids: string[] = [];
+    for (let i = 0; i < count; i++) {
+        const botId = crypto.randomUUID().replace(/-/g, '');
+        await TestSQL.createBotUser({
+            userId: convertUserIdToBuffer(botId),
+            firstName: 'Bot',
+            lastName: `${lastName}${i}`,
+            maxActiveCompetitions: 1,
+            isPro: false,
+            createdDate: new Date()
+        });
+        ids.push(botId);
+        usersToCleanup.push(botId);
+    }
+    return ids;
 }
 
 function getTaskError(response: any, taskName: string): { name: string; error: string; errorType: string } | undefined {
@@ -730,15 +766,15 @@ describe('createBotUsers', () => {
         }
     });
 
-    test('enrolls new bots in existing active public competitions', async () => {
-        // Create an active public competition first
+    test('enrolls new bots in existing active public competitions when they are on its roster', async () => {
+        // A competition that started a few days ago, so every bot on its roster is due to have joined
         const competitionId = crypto.randomUUID();
-        const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+        const fiveDaysAgo = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000);
         const nextWeek = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
         await TestSQL.createPublicCompetition({
             competitionId,
             displayName: 'Bot Enrollment Test',
-            startDate: tomorrow,
+            startDate: fiveDaysAgo,
             endDate: nextWeek,
             adminUserId: convertUserIdToBuffer(testUserId1),
             accessToken: 'test-token',
@@ -755,12 +791,9 @@ describe('createBotUsers', () => {
             usersToCleanup.push(userId);
         }
 
-        // Verify each bot is in the competition
-        const usersInCompetition = await TestSQL.getUsersInCompetition({ competitionId });
-        const competitionUserIds = usersInCompetition.map(u => Buffer.from(u.user_id).toString('hex'));
-        for (const botUserId of botUserIds) {
-            expect(competitionUserIds).toContain(botUserId);
-        }
+        const expected = await expectedBotsInCompetition(competitionId, new Date());
+        expect(expected.length).toBeGreaterThan(0);
+        expect(await botsInCompetition(competitionId)).toEqual(expected);
     });
 
     test('returns 400 when bot limit already reached', async () => {
@@ -823,6 +856,20 @@ describe('createBotUsers', () => {
 });
 
 describe('performDailyTasks - seedBotActivityData', () => {
+    // Bots sleep at night, so pin "now" to set times of day on a recent past Wednesday (a past
+    // date keeps the other daily tasks from acting early, and a Wednesday keeps the Sunday/Monday
+    // weekly-competition task out of the way).
+    const wednesday = new Date();
+    wednesday.setUTCHours(0, 0, 0, 0);
+    wednesday.setUTCDate(wednesday.getUTCDate() - 2);
+    while (wednesday.getUTCDay() !== 3) wednesday.setUTCDate(wednesday.getUTCDate() - 1);
+    const atUtc = (hours: number, minutes: number) =>
+        new Date(wednesday.getTime() + (hours * 60 + minutes) * 60 * 1000).toISOString();
+    // Eastern is UTC-5 or UTC-4, so these land at the same Eastern hour give or take one
+    const afternoonEastern = atUtc(20, 17);   // ~3:17pm Eastern
+    const morningEastern = atUtc(15, 17);     // ~10:17am Eastern
+    const nightEastern = atUtc(8, 17);        // ~3:17am Eastern
+    const lateEveningEastern = atUtc(28, 30); // ~11:30pm Eastern
     test('returns "No bot users found" when none exist', async () => {
         const response = await RequestUtilities.makeAdminPostRequest('admin/performDailyTasks', {});
         expect({ status: response.status, body: response.data }).toEqual(expect.objectContaining({ status: 200 }));
@@ -831,135 +878,113 @@ describe('performDailyTasks - seedBotActivityData', () => {
     });
 
     test('creates initial activity data for bots', async () => {
-        const now = new Date();
-        const botId1 = crypto.randomUUID().replace(/-/g, '');
-        const botId2 = crypto.randomUUID().replace(/-/g, '');
-        await TestSQL.createBotUser({
-            userId: convertUserIdToBuffer(botId1),
-            firstName: 'Bot',
-            lastName: 'One',
-            maxActiveCompetitions: 1,
-            isPro: false,
-            createdDate: now
-        });
-        await TestSQL.createBotUser({
-            userId: convertUserIdToBuffer(botId2),
-            firstName: 'Bot',
-            lastName: 'Two',
-            maxActiveCompetitions: 1,
-            isPro: false,
-            createdDate: now
-        });
-        usersToCleanup.push(botId1, botId2);
+        const [botId1, botId2] = await createBots(2, 'Seed');
 
-        const response = await RequestUtilities.makeAdminPostRequest('admin/performDailyTasks', {});
+        const response = await RequestUtilities.makeAdminPostRequest('admin/performDailyTasks', { currentDate: afternoonEastern });
         expect({ status: response.status, body: response.data }).toEqual(expect.objectContaining({ status: 200 }));
         expect(response.data.errors).toHaveLength(0);
         expect(getTaskResult(response, 'seedBotActivityData')).toContain('Seeded activity data for 2 bot users');
 
-        // Verify activity summaries were created with calories > 0
-        const activity1 = await TestSQL.getActivitySummariesForUser({ userId: convertUserIdToBuffer(botId1) });
-        const activity2 = await TestSQL.getActivitySummariesForUser({ userId: convertUserIdToBuffer(botId2) });
-        expect(activity1.length).toBeGreaterThan(0);
-        expect(activity1[0].calories_burned).toBeGreaterThan(0);
-        expect(activity2.length).toBeGreaterThan(0);
-        expect(activity2[0].calories_burned).toBeGreaterThan(0);
+        for (const botId of [botId1, botId2]) {
+            const activity = await TestSQL.getActivitySummariesForUser({ userId: convertUserIdToBuffer(botId) });
+            expect(activity.length).toBeGreaterThan(0);
+            expect(activity[0].calories_burned).toBeGreaterThan(0);
+            expect(activity[0].step_count).toBeGreaterThan(0);
+            expect(activity[0].calories_goal).toBeGreaterThan(0);
+        }
     });
 
-    test('seeds workouts for bots with valid types and durations', async () => {
-        const now = new Date();
-        const botId = crypto.randomUUID().replace(/-/g, '');
-        await TestSQL.createBotUser({
-            userId: convertUserIdToBuffer(botId),
-            firstName: 'Workout',
-            lastName: 'Bot',
-            maxActiveCompetitions: 1,
-            isPro: false,
-            createdDate: now
-        });
-        usersToCleanup.push(botId);
+    test('gives bots different goals and totals', async () => {
+        const botIds = await createBots(12, 'Variety');
 
-        // Run seeding multiple times to increase the chance of at least one workout being created
-        for (let i = 0; i < 5; i++) {
-            await RequestUtilities.makeAdminPostRequest('admin/performDailyTasks', {});
-        }
+        const response = await RequestUtilities.makeAdminPostRequest('admin/performDailyTasks', { currentDate: afternoonEastern });
+        expect(response.data.errors).toHaveLength(0);
 
-        const workouts = await TestSQL.getWorkoutsForUser({ userId: convertUserIdToBuffer(botId) });
+        const rows = await Promise.all(botIds.map(async botId =>
+            (await TestSQL.getActivitySummariesForUser({ userId: convertUserIdToBuffer(botId) }))[0]));
+        expect(new Set(rows.map(r => r.calories_burned)).size).toBeGreaterThan(6);
+        expect(new Set(rows.map(r => r.step_count)).size).toBeGreaterThan(6);
+        expect(new Set(rows.map(r => r.calories_goal)).size).toBeGreaterThan(2);
+    });
 
-        // Each run may create 0–2 workouts; after 5 runs we expect at least one
+    test('seeds workouts in miles with believable durations', async () => {
+        const botIds = await createBots(15, 'Workout');
+
+        // Late in the evening, after most workouts have finished
+        const response = await RequestUtilities.makeAdminPostRequest('admin/performDailyTasks', { currentDate: lateEveningEastern });
+        expect(response.data.errors).toHaveLength(0);
+
+        const workouts = (await Promise.all(botIds.map(botId =>
+            TestSQL.getWorkoutsForUser({ userId: convertUserIdToBuffer(botId) })))).flat();
+
+        // 15 bots on one day: some work out, many don't
         expect(workouts.length).toBeGreaterThan(0);
+        expect(workouts.length).toBeLessThanOrEqual(30);
 
-        const validWorkoutTypes = [37, 46, 50]; // running, swimming, traditionalStrengthTraining
         for (const workout of workouts) {
-            expect(validWorkoutTypes).toContain(workout.workout_type);
-            expect(workout.duration).toBeGreaterThanOrEqual(1800);  // 30 min
-            expect(workout.duration).toBeLessThanOrEqual(10800);    // 180 min
-            expect(workout.calories_burned).toBeGreaterThanOrEqual(200);
-            expect(workout.calories_burned).toBeLessThanOrEqual(1200);
-
-            // Running and swimming should have distance in meters; strength has null distance
-            if (workout.workout_type === 37) { // running
-                expect(workout.distance).not.toBeNull();
-                expect(workout.unit).toBe(2);
-            } else if (workout.workout_type === 46) { // swimming
-                expect(workout.distance).not.toBeNull();
-                expect(workout.unit).toBe(2);
-            } else { // strength training
-                expect(workout.distance).toBeNull();
+            expect(workout.duration).toBeGreaterThanOrEqual(10 * 60);
+            expect(workout.duration).toBeLessThanOrEqual(181 * 60);
+            expect(workout.calories_burned).toBeGreaterThan(0);
+            if (workout.distance === null) {
                 expect(workout.unit).toBeNull();
+            } else {
+                expect(workout.unit).toBe(1); // miles, like real iOS clients
             }
         }
     });
 
-    test('increments existing data on subsequent runs', async () => {
-        const now = new Date();
-        const botId = crypto.randomUUID().replace(/-/g, '');
-        await TestSQL.createBotUser({
-            userId: convertUserIdToBuffer(botId),
-            firstName: 'Bot',
-            lastName: 'Inc',
-            maxActiveCompetitions: 1,
-            isPro: false,
-            createdDate: now
-        });
-        usersToCleanup.push(botId);
+    test('running again in the same hour does not add more activity', async () => {
+        const [botId] = await createBots(1, 'Repeat');
 
-        // First run
-        const response1 = await RequestUtilities.makeAdminPostRequest('admin/performDailyTasks', {});
-        expect({ status: response1.status, body: response1.data }).toEqual(expect.objectContaining({ status: 200 }));
-        const activity1 = await TestSQL.getActivitySummariesForUser({ userId: convertUserIdToBuffer(botId) });
-        const firstCalories = activity1[0].calories_burned;
+        await RequestUtilities.makeAdminPostRequest('admin/performDailyTasks', { currentDate: afternoonEastern });
+        const first = (await TestSQL.getActivitySummariesForUser({ userId: convertUserIdToBuffer(botId) }))[0];
+        await RequestUtilities.makeAdminPostRequest('admin/performDailyTasks', { currentDate: afternoonEastern });
+        const second = (await TestSQL.getActivitySummariesForUser({ userId: convertUserIdToBuffer(botId) }))[0];
 
-        // Second run
-        const response2 = await RequestUtilities.makeAdminPostRequest('admin/performDailyTasks', {});
-        expect({ status: response2.status, body: response2.data }).toEqual(expect.objectContaining({ status: 200 }));
-        const activity2 = await TestSQL.getActivitySummariesForUser({ userId: convertUserIdToBuffer(botId) });
-        const secondCalories = activity2[0].calories_burned;
-
-        expect(secondCalories).toBeGreaterThanOrEqual(firstCalories);
+        expect(second.calories_burned).toBe(first.calories_burned);
+        expect(second.step_count).toBe(first.step_count);
+        expect(second.stand_time).toBe(first.stand_time);
     });
 
-    test('stand_time never exceeds current Eastern hour', async () => {
-        const now = new Date();
-        const currentEasternHour = now.getHours(); // TZ=America/New_York is set for the test process
+    test('later in the day totals grow', async () => {
+        const [botId] = await createBots(1, 'Later');
 
-        const botId = crypto.randomUUID().replace(/-/g, '');
-        await TestSQL.createBotUser({
-            userId: convertUserIdToBuffer(botId),
-            firstName: 'Bot',
-            lastName: 'Stand',
-            maxActiveCompetitions: 1,
-            isPro: false,
-            createdDate: now
-        });
-        usersToCleanup.push(botId);
+        await RequestUtilities.makeAdminPostRequest('admin/performDailyTasks', { currentDate: morningEastern });
+        const morning = (await TestSQL.getActivitySummariesForUser({ userId: convertUserIdToBuffer(botId) }))[0];
+        await RequestUtilities.makeAdminPostRequest('admin/performDailyTasks', { currentDate: afternoonEastern });
+        const afternoon = (await TestSQL.getActivitySummariesForUser({ userId: convertUserIdToBuffer(botId) }))[0];
 
-        const response = await RequestUtilities.makeAdminPostRequest('admin/performDailyTasks', {});
-        expect({ status: response.status, body: response.data }).toEqual(expect.objectContaining({ status: 200 }));
+        expect(afternoon.calories_burned).toBeGreaterThan(morning.calories_burned);
+        expect(afternoon.step_count).toBeGreaterThan(morning.step_count);
+    });
 
-        const activity = await TestSQL.getActivitySummariesForUser({ userId: convertUserIdToBuffer(botId) });
-        expect(activity.length).toBeGreaterThan(0);
-        expect(activity[0].stand_time).toBeLessThanOrEqual(currentEasternHour);
+    test('stand_time never exceeds the Eastern hour', async () => {
+        const botIds = await createBots(10, 'Stand');
+
+        const response = await RequestUtilities.makeAdminPostRequest('admin/performDailyTasks', { currentDate: afternoonEastern });
+        expect(response.data.errors).toHaveLength(0);
+
+        for (const botId of botIds) {
+            const activity = await TestSQL.getActivitySummariesForUser({ userId: convertUserIdToBuffer(botId) });
+            expect(activity.length).toBeGreaterThan(0);
+            expect(activity[0].stand_time).toBeLessThanOrEqual(new Date(afternoonEastern).getHours()); // TZ=America/New_York in tests
+        }
+    });
+
+    test('bots have no activity in the middle of the night', async () => {
+        const botIds = await createBots(5, 'Night');
+
+        const response = await RequestUtilities.makeAdminPostRequest('admin/performDailyTasks', { currentDate: nightEastern });
+        expect(response.data.errors).toHaveLength(0);
+
+        for (const botId of botIds) {
+            const activity = await TestSQL.getActivitySummariesForUser({ userId: convertUserIdToBuffer(botId) });
+            expect(activity.length).toBeGreaterThan(0);
+            for (const row of activity) {
+                expect(row.calories_burned).toBe(0);
+                expect(row.step_count).toBe(0);
+            }
+        }
     });
 });
 
@@ -1118,12 +1143,40 @@ describe('performDailyTasks - createWeeklyPublicCompetition - bot enrollment', (
         expect(upcomingWeekComps).toHaveLength(2);
         upcomingWeekComps.forEach(c => competitionsToCleanup.push(c.competition_id));
 
-        // Verify both bots are enrolled in both competitions
+        // Each competition gets the bots on its own roster whose join time has come
         for (const competition of upcomingWeekComps) {
-            const usersInCompetition = await TestSQL.getUsersInCompetition({ competitionId: competition.competition_id });
-            const competitionUserIds = usersInCompetition.map(u => Buffer.from(u.user_id).toString('hex'));
-            expect(competitionUserIds).toContain(botId1);
-            expect(competitionUserIds).toContain(botId2);
+            const expected = await expectedBotsInCompetition(competition.competition_id, sundayNoonUTC);
+            expect(await botsInCompetition(competition.competition_id)).toEqual(expected);
+        }
+    });
+
+    test('weekly competitions start with only part of a varied share of bots', async () => {
+        await createBots(30, 'Roster');
+
+        const response = await RequestUtilities.makeAdminPostRequest('admin/performDailyTasks', {
+            currentDate: sundayNoonUTC.toISOString()
+        });
+        expect(response.data.errors).toHaveLength(0);
+
+        const publicCompetitions = await CompetitionQueries.getPublicCompetitions({
+            activeState: CompetitionState.NotStartedOrActive
+        });
+        const upcomingWeekComps = publicCompetitions.filter(c =>
+            new Date(c.start_date).getTime() === expectedMonday.getTime()
+        );
+        expect(upcomingWeekComps).toHaveLength(2);
+        upcomingWeekComps.forEach(c => competitionsToCleanup.push(c.competition_id));
+
+        const totalBots = (await UserQueries.getBotUsers()).length;
+        for (const competition of upcomingWeekComps) {
+            const rosterSize = getBotRosterSize(competition.competition_id, totalBots);
+            expect(rosterSize).toBeLessThan(totalBots);
+            expect(rosterSize % 5).not.toBe(0);
+
+            // On Sunday only part of the roster has joined; the rest join over the next few days
+            const joinedSunday = await botsInCompetition(competition.competition_id);
+            expect(joinedSunday.length).toBeGreaterThan(0);
+            expect(joinedSunday.length).toBeLessThan(rosterSize);
         }
     });
 });
@@ -1184,7 +1237,7 @@ describe('performDailyTasks - error response structure', () => {
 });
 
 describe('createPublicCompetition - bot enrollment', () => {
-    test('enrolls bots in manually created public competition', async () => {
+    test('enrolls the bots that are due to join a manually created public competition', async () => {
         const now = new Date();
         const botId1 = crypto.randomUUID().replace(/-/g, '');
         const botId2 = crypto.randomUUID().replace(/-/g, '');
@@ -1219,11 +1272,13 @@ describe('createPublicCompetition - bot enrollment', () => {
         const competitionId = response.data.competition_id;
         competitionsToCleanup.push(competitionId);
 
-        // Verify both bots are in the competition
-        const usersInCompetition = await TestSQL.getUsersInCompetition({ competitionId });
-        const competitionUserIds = usersInCompetition.map(u => Buffer.from(u.user_id).toString('hex'));
-        expect(competitionUserIds).toContain(botId1);
-        expect(competitionUserIds).toContain(botId2);
+        // Only the bots on this competition's roster whose join time has come are in so far
+        const enrolled = await botsInCompetition(competitionId);
+        const expected = await expectedBotsInCompetition(competitionId, new Date());
+        expect(enrolled).toEqual(expected);
+        for (const botId of enrolled) {
+            expect([botId1, botId2]).toContain(botId);
+        }
     });
 
     test('persists scoringRules when provided', async () => {
