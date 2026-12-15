@@ -127,6 +127,7 @@ lane :release do
     skip_binary_upload: true,   # binary uploaded separately by ios-deploy.yml
     skip_metadata:      true,    # metadata not managed in repo; upload screenshots only
     skip_screenshots:   false,
+    overwrite_screenshots: true, # replace the version's existing screenshots instead of adding to them
     submit_for_review:  false,
     precheck_include_in_app_purchases: false,
     force:              true    # skip HTML preview confirmation (required in CI)
