@@ -13,7 +13,7 @@ lane :screenshots do
   # Capture raw screenshots via XCUITest (config in fastlane/Snapfile).
   snapshot
 
-  # The iPad Pro 13-inch (M4) simulator on iOS 26 captures screenshots at
+  # The iPad Pro 13-inch (M5) simulator on iOS 26 captures screenshots at
   # 2064x2752, but frameit only recognises 2048x2732 (the App Store required
   # size for the 13-inch iPad Pro).  Crop every iPad screenshot so frameit
   # can match the device frame correctly.
@@ -98,10 +98,32 @@ lane :watch_screenshots do
       basename=$(basename "$png" .png)
       clean_name="${basename#*.}"
       [ "$clean_name" = "$basename" ] && clean_name="$basename"
-      cp "$png" "$output_dir/${clean_name}.png"
+      out="$output_dir/${clean_name}.png"
+      cp "$png" "$out"
+      # The snapshots render at the simulator's screen scale (3x on the
+      # iPhone simulator), but App Store Connect wants the watch's own pixel
+      # size, which equals the point size used in WatchScreenshotTests.
+      case "$clean_name" in
+        *_APP_WATCH_ULTRA)     tw=410; th=502 ;;
+        *_APP_WATCH_SERIES_10) tw=416; th=496 ;;
+        *_APP_WATCH_SERIES_7)  tw=396; th=484 ;;
+        *) echo "Skipping $clean_name: unknown watch size"; rm -f "$out"; continue ;;
+      esac
+      sips --resampleHeightWidth "$th" "$tw" "$out" >/dev/null
+      w=$(sips -g pixelWidth "$out" | awk '/pixelWidth/{print $2}')
+      h=$(sips -g pixelHeight "$out" | awk '/pixelHeight/{print $2}')
+      if [ "$w" != "$tw" ] || [ "$h" != "$th" ]; then
+        echo "Resize failed for $clean_name (${w}x${h}, wanted ${tw}x${th})"
+        exit 1
+      fi
       count=$((count + 1))
     done
     echo "Collected $count watch screenshot(s) into $output_dir"
+    # Stop before upload rather than replace the watch screenshots with none.
+    if [ "$count" -eq 0 ]; then
+      echo "No watch screenshots were rendered"
+      exit 1
+    fi
   BASH
 end
 
@@ -127,6 +149,7 @@ lane :release do
     skip_binary_upload: true,   # binary uploaded separately by ios-deploy.yml
     skip_metadata:      true,    # metadata not managed in repo; upload screenshots only
     skip_screenshots:   false,
+    screenshots_path:   "./screenshots", # where snapshot and watch_screenshots write; deliver defaults to ./fastlane/screenshots
     overwrite_screenshots: true, # replace the version's existing screenshots instead of adding to them
     submit_for_review:  false,
     precheck_include_in_app_purchases: false,
