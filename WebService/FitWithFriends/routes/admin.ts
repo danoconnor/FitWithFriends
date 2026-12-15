@@ -13,6 +13,7 @@ import * as UserHelpers from '../utilities/userHelpers';
 import { getCompetitionStandings, validateScoringRulesInput } from '../utilities/competitionStandingsHelper';
 import { isWithinNotificationWindow, isValidTimeZone } from '../utilities/timezoneHelpers';
 import * as cryptoHelpers from '../utilities/cryptoHelpers';
+import { getBotDayPlan, getBotActivityAt, getBotRoster, getEasternDateAndHour, dateOnlyToUtcMidnight, UNIT_MILE } from '../utilities/botActivitySimulator';
 
 // Competitions stay eligible for end-of-competition notifications for a few days
 // after they finish, giving every member's local morning window time to arrive
@@ -100,13 +101,9 @@ router.post('/createPublicCompetition', function (req, res) {
         scoringRules: scoringRulesForDb
     })
         .then(async (_result) => {
-            const botUsers = await UserQueries.getBotUsers();
-            await Promise.all(botUsers.map(bot =>
-                CompetitionQueries.addUserToCompetition({
-                    userId: UserHelpers.convertUserIdToBuffer(bot.userId),
-                    competitionId
-                })
-            ));
+            // Only some bots join, and most of them join over the following days (see
+            // enrollBotsInPublicCompetitions, which the hourly daily-tasks run repeats).
+            await enrollBotsInPublicCompetitions(new Date(), [competitionId]);
             res.json({ 'competition_id': competitionId });
         })
         .catch(error => {
@@ -150,20 +147,9 @@ router.post('/createBotUsers', async function (req, res) {
         })
     );
 
-    // Enroll new bots in all active public competitions
-    const activePublicCompetitions = await CompetitionQueries.getPublicCompetitions({
-        activeState: CompetitionState.NotStartedOrActive
-    });
-    await Promise.all(
-        botUserIds.flatMap(userId =>
-            activePublicCompetitions.map(competition =>
-                CompetitionQueries.addUserToCompetition({
-                    userId: UserHelpers.convertUserIdToBuffer(userId),
-                    competitionId: competition.competition_id
-                })
-            )
-        )
-    );
+    // New bots join active public competitions only if they land on that competition's
+    // roster and their join time has come; later joins happen in the hourly daily tasks.
+    await enrollBotsInPublicCompetitions(now);
 
     res.json({
         created: canCreate,
@@ -213,6 +199,13 @@ router.post('/performDailyTasks', async function (req, res) {
         taskResults.push({ name: 'createWeeklyPublicCompetition', result: await createWeeklyPublicCompetition(now) });
     } catch (err) {
         errors.push(['createWeeklyPublicCompetition', err]);
+    }
+
+    // Runs after createWeeklyPublicCompetition so a new competition gets its first bots right away
+    try {
+        taskResults.push({ name: 'enrollBotsInPublicCompetitions', result: await enrollBotsInPublicCompetitions(now) });
+    } catch (err) {
+        errors.push(['enrollBotsInPublicCompetitions', err]);
     }
 
     try {
@@ -494,7 +487,6 @@ async function createWeeklyPublicCompetition(now: Date): Promise<string> {
     }
 
     const [templateA, templateB] = getWeekTemplates(upcomingMonday);
-    const botUsers = await UserQueries.getBotUsers();
 
     for (const template of [templateA, templateB]) {
         const competitionId = crypto.randomUUID();
@@ -508,70 +500,79 @@ async function createWeeklyPublicCompetition(now: Date): Promise<string> {
             competitionId,
             scoringRules: template.scoringRules
         });
-        await Promise.all(botUsers.map(bot =>
-            CompetitionQueries.addUserToCompetition({
-                userId: UserHelpers.convertUserIdToBuffer(bot.userId),
-                competitionId
-            })
-        ));
+        // Bots are added by enrollBotsInPublicCompetitions, which runs next
     }
 
     return `Created 2 weekly competitions starting ${upcomingMonday.toISOString()}`;
 }
 
 
+/*
+    Adds bots to public competitions. Each competition gets its own varied roster (a share
+    of all bots, never a round number), and each bot on it joins at its own time: about a
+    third as soon as the competition is listed, the rest over the next few days. Only ever
+    adds members, so competitions that already have bots keep them.
+*/
+async function enrollBotsInPublicCompetitions(now: Date, competitionIds?: string[]): Promise<string> {
+    const botUsers = await UserQueries.getBotUsers();
+    if (botUsers.length === 0) return 'No bot users found';
+    const botUserIds = botUsers.map(bot => bot.userId);
+
+    let competitions = await CompetitionQueries.getPublicCompetitions({
+        activeState: CompetitionState.NotStartedOrActive
+    });
+    if (competitionIds) {
+        competitions = competitions.filter(c => competitionIds.includes(c.competition_id));
+    }
+
+    let added = 0;
+    for (const competition of competitions) {
+        const roster = getBotRoster(competition.competition_id, botUserIds, dateOnlyToUtcMidnight(competition.start_date));
+        const due = roster.filter(entry => entry.joinAt.getTime() <= now.getTime());
+        if (due.length === 0) continue;
+
+        const members = await CompetitionQueries.getUsersForCompetition({ competitionId: competition.competition_id });
+        const memberIds = new Set(members.map(m => UserHelpers.convertBufferToUserId(m.user_id)));
+        const toAdd = due.filter(entry => !memberIds.has(entry.userId));
+
+        await Promise.all(toAdd.map(entry =>
+            CompetitionQueries.addUserToCompetition({
+                userId: UserHelpers.convertUserIdToBuffer(entry.userId),
+                competitionId: competition.competition_id
+            })
+        ));
+        added += toAdd.length;
+    }
+
+    return `Enrolled ${added} bot users across ${competitions.length} public competitions`;
+}
+
+/*
+    Brings every bot's activity for today (US Eastern) up to where its simulated day says it
+    should be by now. Each bot has its own persona (goals, sleep schedule, activity level,
+    workout habits) and each day has its own plan, so bots differ from each other and from
+    one day to the next. Values are recomputed from scratch each run and the insert keeps
+    the max, so repeated runs never double count.
+*/
 async function seedBotActivityData(now: Date): Promise<string> {
     const botUsers = await UserQueries.getBotUsers();
     if (botUsers.length === 0) return 'No bot users found';
 
-    // Get current Eastern time details
-    const easternHour = parseInt(
-        new Intl.DateTimeFormat('en-US', { hour: 'numeric', hour12: false, timeZone: 'America/New_York' }).format(now)
-    );
-    const easternDateStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(now); // "YYYY-MM-DD"
+    const { dateStr, hourOfDay } = getEasternDateAndHour(now);
 
-    // Fetch today's existing activity for all bots (single query)
-    const botUserBuffers = botUsers.map(bot => UserHelpers.convertUserIdToBuffer(bot.userId));
-    const existingActivity = await ActivityDataQueries.getActivitySummariesForUsers({
-        userIds: botUserBuffers,
-        startDate: easternDateStr,
-        endDate: easternDateStr,
-    });
-    const existingByUser = new Map(existingActivity.map(a => [a.userId, a]));
-
-    // Build incremented summaries
-    const summaries = botUsers.map(bot => {
-        const existing = existingByUser.get(bot.userId);
-        const currentCalories = existing?.calories_burned ?? 0;
-        const currentExercise = existing?.exercise_time ?? 0;
-        const currentStand = existing?.stand_time ?? 0;
-        const currentSteps = existing?.step_count ?? 0;
-        const currentDistance = existing?.distance_walking_running_meters ?? 0;
-        const currentFlights = existing?.flights_climbed ?? 0;
-
-        return {
-            userId: UserHelpers.convertUserIdToBuffer(bot.userId),
-            date: easternDateStr,
-            caloriesBurned: currentCalories + Math.floor(Math.random() * 61) + 5,  // +5–65 per run
-            caloriesGoal: 500,
-            exerciseTime: currentExercise + Math.floor(Math.random() * 8),           // +0–7 min per run
-            exerciseTimeGoal: 30,
-            standTime: Math.min(currentStand + (Math.random() < 0.6 ? 1 : 0), easternHour), // capped at Eastern hour
-            standTimeGoal: 12,
-            stepCount: currentSteps + Math.floor(Math.random() * 600) + 100,         // +100–700 per run
-            distanceWalkingRunningMeters: currentDistance + Math.floor(Math.random() * 500) + 50, // +50–550 m per run
-            flightsClimbed: currentFlights + (Math.random() < 0.3 ? 1 : 0),          // occasional flight
-        };
-    });
-
-    await ActivityDataQueries.insertActivitySummaries({ summaries });
-
-    // Seed 0–2 workouts per bot for today.
-    // HKWorkoutActivityType raw values: 37 = running, 46 = swimming, 50 = traditionalStrengthTraining
-    const BOT_WORKOUT_TYPES = [37, 46, 50];
-    // Fixed UTC time slots make re-seeding idempotent via ON CONFLICT DO NOTHING
-    const BOT_WORKOUT_SLOTS_UTC = ['T08:00:00.000Z', 'T14:00:00.000Z'];
-
+    const summaries: {
+        userId: Buffer;
+        date: string;
+        caloriesBurned: number;
+        caloriesGoal: number;
+        exerciseTime: number;
+        exerciseTimeGoal: number;
+        standTime: number;
+        standTimeGoal: number;
+        stepCount: number;
+        distanceWalkingRunningMeters: number;
+        flightsClimbed: number;
+    }[] = [];
     const workoutsToInsert: {
         userId: Buffer;
         startDate: Date;
@@ -583,34 +584,39 @@ async function seedBotActivityData(now: Date): Promise<string> {
     }[] = [];
 
     for (const bot of botUsers) {
-        const numWorkouts = Math.floor(Math.random() * 3); // 0, 1, or 2
-        for (let i = 0; i < numWorkouts; i++) {
-            const workoutType = BOT_WORKOUT_TYPES[Math.floor(Math.random() * BOT_WORKOUT_TYPES.length)];
-            const durationSecs = Math.floor(Math.random() * 9001) + 1800; // 30–180 min
-            const caloriesBurned = Math.floor(Math.random() * 1001) + 200; // 200–1200 kcal
+        const userId = UserHelpers.convertUserIdToBuffer(bot.userId);
+        const snapshot = getBotActivityAt(getBotDayPlan(bot.userId, dateStr), hourOfDay);
 
-            let distance: number | null = null;
-            let unit: number | null = null;
-            if (workoutType === 37) { // running
-                distance = Math.floor(Math.random() * 8000) + 2000; // 2–10 km in meters
-                unit = 2; // meter
-            } else if (workoutType === 46) { // swimming
-                distance = Math.floor(Math.random() * 1500) + 500; // 500–2000 m
-                unit = 2; // meter
-            }
+        summaries.push({
+            userId,
+            date: dateStr,
+            caloriesBurned: snapshot.caloriesBurned,
+            caloriesGoal: snapshot.caloriesGoal,
+            exerciseTime: snapshot.exerciseTime,
+            exerciseTimeGoal: snapshot.exerciseTimeGoal,
+            standTime: snapshot.standTime,
+            standTimeGoal: snapshot.standTimeGoal,
+            stepCount: snapshot.stepCount,
+            distanceWalkingRunningMeters: snapshot.distanceWalkingRunningMeters,
+            flightsClimbed: snapshot.flightsClimbed,
+        });
 
+        // Workouts only show up once they're finished, like a real watch sync.
+        // workouts.start_date is a DATE; anchor at midday UTC so it stays on the Eastern date.
+        for (const workout of snapshot.completedWorkouts) {
             workoutsToInsert.push({
-                userId: UserHelpers.convertUserIdToBuffer(bot.userId),
-                startDate: new Date(`${easternDateStr}${BOT_WORKOUT_SLOTS_UTC[i]}`),
-                caloriesBurned,
-                workoutType,
-                duration: durationSecs,
-                distance,
-                unit,
+                userId,
+                startDate: new Date(`${dateStr}T16:00:00.000Z`),
+                caloriesBurned: workout.caloriesBurned,
+                workoutType: workout.workoutType,
+                duration: workout.durationSecs,
+                distance: workout.distanceMiles,
+                unit: workout.distanceMiles === null ? null : UNIT_MILE,
             });
         }
     }
 
+    await ActivityDataQueries.insertActivitySummaries({ summaries });
     if (workoutsToInsert.length > 0) {
         await ActivityDataQueries.insertWorkouts({ workouts: workoutsToInsert });
     }
