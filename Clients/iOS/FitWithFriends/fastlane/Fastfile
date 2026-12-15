@@ -119,6 +119,11 @@ lane :watch_screenshots do
       count=$((count + 1))
     done
     echo "Collected $count watch screenshot(s) into $output_dir"
+    # Stop before upload rather than replace the watch screenshots with none.
+    if [ "$count" -eq 0 ]; then
+      echo "No watch screenshots were rendered"
+      exit 1
+    fi
   BASH
 end
 

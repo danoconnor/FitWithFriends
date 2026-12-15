@@ -17,6 +17,9 @@ output_directory("./screenshots")
 only_testing("FitWithFriends_UITests/ScreenshotTests")
 
 clear_previous_screenshots(true)
+# Run one simulator at a time. Running both at once on GitHub's hosted Macs
+# made tests time out, and a retry keeps only the retried run's screenshots.
+concurrent_simulators(false)
 
 # Keep the simulator running between tests for faster iteration
 reinstall_app(false)
