@@ -8,9 +8,11 @@ import { humanReadableScoring } from '../utilities/humanReadableScoring';
 
 const router = express.Router();
 
+const APP_STORE_URL = 'https://apps.apple.com/app/id1620795451';
+
 /* GET home page. */
 router.get('/', function (req, res) {
-const appStoreUrl = 'https://itunes.apple.com/app/apple-store/id1620795451';
+    const appStoreUrl = APP_STORE_URL;
     res.render('index', { title: 'Fit With Friends', appStoreUrl });
 });
 
@@ -38,8 +40,12 @@ router.get('/joinCompetition', async function (req, res) {
     // iPadOS 13+ reports the same UA as macOS, so treat Mac as potentially iOS
     const isIOS = os === 'iOS' || os === 'macOS';
 
-    const appStoreUrl = 'itms-apps://itunes.apple.com/app/apple-store/id1620795451';
-    const appDeeplink = 'fitwithfriends://joinCompetition?competitionToken=' + competitionToken + '&competitionId=' + competitionID;
+    // An https App Store link works on every device: iOS opens it in the App Store
+    // app, and desktop/Android browsers get the web listing instead of a dead link.
+    const appStoreUrl = APP_STORE_URL;
+    const appDeeplink = 'fitwithfriends://joinCompetition?competitionToken=' + encodeURIComponent(competitionToken) + '&competitionId=' + encodeURIComponent(competitionID);
+    // Link previews (Messages, Slack, etc.) need an absolute image URL.
+    const shareImageUrl = 'https://' + req.get('host') + '/app-icon.png';
 
     // Try to expand the token into competition metadata. On failure (bad token,
     // database error) fall back to the anonymous version so the link still
@@ -48,7 +54,9 @@ router.get('/joinCompetition', async function (req, res) {
 
     if (!competition) {
         res.render('joinCompetition', {
-            title: 'Fit With Friends',
+            title: 'Join a competition on FitWithFriends',
+            shareDescription: 'You\'ve been invited to a fitness competition. Get FitWithFriends to join.',
+            shareImageUrl,
             isIOS,
             appStoreUrl,
             appDeeplink,
@@ -67,7 +75,11 @@ router.get('/joinCompetition', async function (req, res) {
     }
 
     res.render('joinCompetition', {
-        title: 'Fit With Friends',
+        title: `Join ${competition.competitionName} on FitWithFriends`,
+        shareDescription: competition.inviterName
+            ? `${competition.inviterName} invited you to a fitness competition. Tap to join.`
+            : 'You\'ve been invited to a fitness competition. Tap to join.',
+        shareImageUrl,
         isIOS,
         appStoreUrl,
         appDeeplink,

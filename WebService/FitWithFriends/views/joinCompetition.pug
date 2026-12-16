@@ -1,13 +1,21 @@
 extends layout
 
+block meta
+  meta(name='description' content=shareDescription)
+  meta(property='og:type' content='website')
+  meta(property='og:site_name' content='FitWithFriends')
+  meta(property='og:title' content=title)
+  meta(property='og:description' content=shareDescription)
+  meta(property='og:image' content=shareImageUrl)
+  meta(name='twitter:card' content='summary')
+  meta(name='apple-itunes-app' content='app-id=1620795451, app-argument=' + appDeeplink)
+
 block content
   .page
     header.wordmark
-      .wordmark-mark
-        svg(xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='14' height='14' fill='white')
-          path(d='M13.5 3.5c1-1.1 2.6-1.5 3.5-1.5.2 1.6-.4 3-1.4 4.1-.9 1.1-2.4 2-3.9 1.9-.2-1.5.5-3.1 1.3-4.2zM18.7 19.5c-.8 1.2-1.7 2.5-3.1 2.5-1.3 0-1.8-.8-3.3-.8-1.5 0-2 .8-3.3.8-1.3 0-2.3-1.3-3.1-2.5-1.7-2.5-3-7 1.1-9.5 1.1-.6 2.4-.9 3.6-.9 1.2 0 2.3.8 3.1.8.7 0 2.2-.9 3.7-.7.6 0 2.4.2 3.6 1.9-.1.1-2.1 1.2-2.1 3.7 0 2.9 2.6 3.9 2.6 3.9-.1.1-.4 1.3-1.3 2.8z')
+      img.wordmark-icon(src='/app-icon.png' alt='')
       .wordmark-name FitWithFriends
-      a.skip-link(href=isIOS ? appStoreUrl : '#') Get app
+      a.skip-link(href=appStoreUrl) Get app
 
     main
       span.tag You've been invited
@@ -52,7 +60,10 @@ block content
       else
         section.hero-card.hero-card-anonymous
           h1.hero-name You've been invited to a competition
-          p.hero-sub Open the link on your iPhone to see the details and join with one tap.
+          if isIOS
+            p.hero-sub Get the app, then open this link again to join with one tap.
+          else
+            p.hero-sub Open this link on your iPhone to see the details and join with one tap.
 
       section.benefits
         .benefit
