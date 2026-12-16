@@ -44,7 +44,7 @@ test('Homepage renders with the App Store link and footer links', async () => {
     expect(response.status).toBe(200);
     expect(response.data).toContain('Compete with your friends');
     expect(response.data).toContain('cta-primary');
-    expect(response.data).toContain('https://itunes.apple.com/app/apple-store/id1620795451');
+    expect(response.data).toContain('https://apps.apple.com/app/id1620795451');
     expect(response.data).toContain('href="/support"');
     expect(response.data).toContain('href="/privacyPolicy"');
     expect(response.data).toContain('/stylesheets/main.css');

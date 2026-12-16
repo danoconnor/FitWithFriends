@@ -55,15 +55,6 @@ a { color: inherit; text-decoration: none; }
     padding-top: 4px;
 }
 
-.wordmark-mark {
-    width: 32px; height: 32px;
-    background: var(--brand);
-    border-radius: 8px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
 .wordmark-name {
     font-size: 17px;
     font-weight: 600;
@@ -121,7 +112,7 @@ main {
 }
 
 .inviter-text {
-    font-size: 14px;
+    font-size: 15px;
     color: var(--ink-soft);
 }
 
@@ -167,7 +158,7 @@ main {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     padding: 5px 10px;
     border-radius: 999px;
@@ -210,7 +201,7 @@ main {
 }
 
 .members-label {
-    font-size: 11px;
+    font-size: 12px;
     color: var(--ink-mute);
     margin-left: 16px;
 }
@@ -247,8 +238,8 @@ main {
 .benefit-icon-move     { background: var(--move-soft); color: var(--move); }
 
 .benefit-text { display: flex; flex-direction: column; gap: 2px; }
-.benefit-text strong { font-size: 13px; font-weight: 600; color: var(--ink); }
-.benefit-text span   { font-size: 11.5px; color: var(--ink-soft); }
+.benefit-text strong { font-size: 14px; font-weight: 600; color: var(--ink); }
+.benefit-text span   { font-size: 13px; color: var(--ink-soft); }
 
 /* ── CTA ──────────────────────────────────── */
 
@@ -298,14 +289,14 @@ main {
 }
 
 .ios-banner strong { font-size: 14px; font-weight: 600; }
-.ios-banner span   { font-size: 12.5px; color: var(--ink-soft); line-height: 1.4; }
+.ios-banner span   { font-size: 13.5px; color: var(--ink-soft); line-height: 1.4; }
 .ios-banner .cta-secondary { margin-top: 4px; }
 
 /* ── Footer ──────────────────────────────────── */
 
 .footer {
     text-align: center;
-    font-size: 11px;
+    font-size: 12px;
     color: var(--ink-mute);
     padding-top: 6px;
 }
