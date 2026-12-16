@@ -310,6 +310,40 @@ main {
     padding-top: 6px;
 }
 
+/* ── Homepage ──────────────────────────────────── */
+
+.page.home {
+    padding-top: 32px;
+}
+
+.wordmark-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+}
+
+.hero-sub {
+    color: var(--ink-soft);
+    font-size: 15px;
+    line-height: 1.5;
+}
+
+.footer-links {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    font-size: 13px;
+}
+
+.footer-links a {
+    color: var(--ink-soft);
+    font-weight: 600;
+}
+
+.footer-links a:hover {
+    color: var(--brand);
+}
+
 /* ── Legacy pages (kept for /support, /privacyPolicy, /) ──────── */
 
 .primary-button {
