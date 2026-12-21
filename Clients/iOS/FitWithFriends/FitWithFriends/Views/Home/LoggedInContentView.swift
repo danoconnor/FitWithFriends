@@ -34,8 +34,12 @@ struct LoggedInContentView: View {
 
     init(objectGraph: IObjectGraph) {
         self.objectGraph = objectGraph
-        _homepageSheetViewModel = StateObject(wrappedValue: HomepageSheetViewModel(appProtocolHandler: objectGraph.appProtocolHandler,
-                                                                                   healthKitManager: objectGraph.healthKitManager))
+        // Built up front so the competition results sheet can hold off while a homepage sheet
+        // (like the health access prompt) is up. The results sheet is attached higher in the
+        // view tree, so presenting it would make SwiftUI dismiss the homepage sheet.
+        let homepageSheetViewModel = HomepageSheetViewModel(appProtocolHandler: objectGraph.appProtocolHandler,
+                                                            healthKitManager: objectGraph.healthKitManager)
+        _homepageSheetViewModel = StateObject(wrappedValue: homepageSheetViewModel)
         _homepageViewModel = StateObject(wrappedValue: HomepageViewModel(authenticationManager: objectGraph.authenticationManager,
                                                                          competitionManager: objectGraph.competitionManager,
                                                                          healthKitManager: objectGraph.healthKitManager,
@@ -43,7 +47,8 @@ struct LoggedInContentView: View {
                                                                          userService: objectGraph.userService))
         _competitionEndAlertViewModel = StateObject(wrappedValue: CompetitionEndAlertViewModel(
             competitionManager: objectGraph.competitionManager,
-            authenticationManager: objectGraph.authenticationManager
+            authenticationManager: objectGraph.authenticationManager,
+            presentationBlocker: homepageSheetViewModel
         ))
     }
 
@@ -121,14 +126,15 @@ struct LoggedInContentView: View {
                     }
                     .padding(.top, 8)
                     .sheet(isPresented: $homepageSheetViewModel.shouldShowSheet, onDismiss: {
-                        homepageSheetViewModel.dismissCurrentSheet()
                         // Open the create wizard only once the detail sheet has fully
                         // dismissed — presenting it while the sheet animates out gets
                         // dropped by SwiftUI.
+                        var nextSheet: HomepageSheetViewModel.HomepageSheet?
                         if shouldShowCreateAfterDetail {
                             shouldShowCreateAfterDetail = false
-                            homepageSheetViewModel.updateState(sheet: .createCompetition, state: true)
+                            nextSheet = .createCompetition
                         }
+                        homepageSheetViewModel.dismissCurrentSheet(thenShow: nextSheet)
                     }, content: {
                         switch homepageSheetViewModel.sheetToShow {
                         case .createCompetition:

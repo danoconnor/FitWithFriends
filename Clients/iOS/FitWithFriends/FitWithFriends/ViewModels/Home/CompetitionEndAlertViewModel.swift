@@ -27,16 +27,39 @@ class CompetitionEndAlertViewModel: ObservableObject {
 
     private var pendingCompetitions: [CompetitionOverview] = []
     private var cancellable: AnyCancellable?
+    private var presentationBlockerCancellable: AnyCancellable?
     private let authenticationManager: IAuthenticationManager
     private let competitionManager: ICompetitionManager?
     private let userDefaults: UserDefaults
+    private let presentationBlocker: IPresentationBlocker?
+
+    /// True while another screen (e.g. the health access prompt) is up. Ended competitions
+    /// wait in the queue until it's gone, because presenting the results sheet would make
+    /// SwiftUI dismiss that screen before the user can use it.
+    private(set) var isPresentationBlocked: Bool
+
+    /// Competition waiting out the confetti lead-in before its sheet is presented.
+    private var scheduledCompetitionId: UUID?
 
     init(competitionManager: ICompetitionManager,
          authenticationManager: IAuthenticationManager,
-         userDefaults: UserDefaults = .standard) {
+         userDefaults: UserDefaults = .standard,
+         presentationBlocker: IPresentationBlocker? = nil) {
         self.authenticationManager = authenticationManager
         self.competitionManager = competitionManager
         self.userDefaults = userDefaults
+        self.presentationBlocker = presentationBlocker
+        // Read synchronously so results that arrive right away can't slip in front of a
+        // sheet that was requested at launch (the health access prompt is).
+        self.isPresentationBlocked = presentationBlocker?.isBlockingPresentation ?? false
+
+        // Subscribe before the overviews so a blocker change queued on the main thread is
+        // handled before overviews queued after it.
+        presentationBlockerCancellable = presentationBlocker?.isBlockingPresentationPublisher
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.presentationBlockerChanged()
+            }
 
         cancellable = competitionManager.competitionOverviewsPublisher
             .receive(on: DispatchQueue.main)
@@ -45,12 +68,26 @@ class CompetitionEndAlertViewModel: ObservableObject {
             }
     }
 
+    private func presentationBlockerChanged() {
+        // Re-read rather than trusting the delivered value: a dismiss immediately followed by
+        // a new sheet request sends false then true, and only the latest state matters.
+        isPresentationBlocked = presentationBlocker?.isBlockingPresentation ?? false
+        showNextIfNeeded()
+    }
+
     private func processNewOverviews(_ overviews: [UUID: CompetitionOverview]) {
         guard currentEndCompetition == nil else { return }
+
+        // Overviews are re-published on every refresh, so skip anything already waiting.
+        var queuedIds = Set(pendingCompetitions.map { $0.competitionId })
+        if let scheduledCompetitionId {
+            queuedIds.insert(scheduledCompetitionId)
+        }
 
         let unseen = overviews.values
             .filter { $0.competitionState == .archived }
             .filter { !userDefaults.bool(forKey: seenKey(for: $0.competitionId)) }
+            .filter { !queuedIds.contains($0.competitionId) }
             .sorted { $0.endDate > $1.endDate }
 
         pendingCompetitions.append(contentsOf: unseen)
@@ -68,7 +105,10 @@ class CompetitionEndAlertViewModel: ObservableObject {
     }
 
     private func showNextIfNeeded() {
-        guard currentEndCompetition == nil, let next = pendingCompetitions.first else { return }
+        guard currentEndCompetition == nil,
+              scheduledCompetitionId == nil,
+              !isPresentationBlocked,
+              let next = pendingCompetitions.first else { return }
         pendingCompetitions.removeFirst()
 
         // The user is about to see the final results, so tell the server to suppress
@@ -84,9 +124,21 @@ class CompetitionEndAlertViewModel: ObservableObject {
             // Start confetti first so particles are already in motion when the
             // sheet appears, keeping them visible to the user.
             shouldShowConfetti = true
+            scheduledCompetitionId = next.competitionId
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
-                self?.currentEndCompetition = next
-                self?.loadSummaries()
+                guard let self else { return }
+                self.scheduledCompetitionId = nil
+
+                // A homepage sheet was requested during the lead-in; put this one back
+                // and show it once that sheet is gone.
+                guard !self.isPresentationBlocked else {
+                    self.shouldShowConfetti = false
+                    self.pendingCompetitions.insert(next, at: 0)
+                    return
+                }
+
+                self.currentEndCompetition = next
+                self.loadSummaries()
             }
         } else {
             currentEndCompetition = next

@@ -8,13 +8,28 @@
 import Combine
 import Foundation
 
+/// Something that can ask other screens to hold off presenting while it is on screen.
+///
+/// SwiftUI only shows one sheet at a time. When a sheet attached higher up the view tree is
+/// presented while a sheet from lower down is already up, SwiftUI dismisses the lower one to
+/// make room. Presenters that live higher up (like the competition results sheet) check this
+/// before presenting so they don't knock the homepage sheets (like the health access prompt)
+/// off the screen.
+protocol IPresentationBlocker: AnyObject {
+    /// True from the moment a sheet is requested until it has fully finished dismissing.
+    var isBlockingPresentation: Bool { get }
+
+    /// Emits whenever `isBlockingPresentation` may have changed. Emits the current value on subscribe.
+    var isBlockingPresentationPublisher: AnyPublisher<Bool, Never> { get }
+}
+
 struct UserDetailsSheetContext {
     let competitionId: UUID
     let userId: String
     let userName: String
 }
 
-public class HomepageSheetViewModel: ObservableObject {
+public class HomepageSheetViewModel: ObservableObject, IPresentationBlocker {
     typealias HomepageSheetState = (shouldShow: Bool, contextData: Any?)
 
     // Order is important - sheets listed first will be given precedence over those listed later
@@ -36,6 +51,14 @@ public class HomepageSheetViewModel: ObservableObject {
     var sheetContextData: Any?
 
     private let stateQueue = DispatchQueue(label: "HomepageSheetStateQueue")
+
+    /// Goes true as soon as any sheet is requested, and only goes false once the sheet has
+    /// finished dismissing (see `dismissCurrentSheet`), so nothing else is presented while a
+    /// homepage sheet is animating in, on screen, or animating out.
+    private let isBlockingPresentationSubject = CurrentValueSubject<Bool, Never>(false)
+
+    var isBlockingPresentation: Bool { isBlockingPresentationSubject.value }
+    var isBlockingPresentationPublisher: AnyPublisher<Bool, Never> { isBlockingPresentationSubject.eraseToAnyPublisher() }
     private var appProtocolCancellable: AnyCancellable?
 
     /// Order is important, it will decide the priority order for sheets to be shown
@@ -85,13 +108,31 @@ public class HomepageSheetViewModel: ObservableObject {
                 }
             }
 
+            if foundSheetToShow {
+                isBlockingPresentationSubject.send(true)
+            }
+
             DispatchQueue.main.async {
                 self.shouldShowSheet = foundSheetToShow
             }
         }
     }
 
-    func dismissCurrentSheet() {
+    /// Call from the sheet's `onDismiss`, once the sheet has fully finished dismissing.
+    /// - Parameter nextSheet: a sheet to show next, requested before other presenters are told
+    ///   the homepage is free so they don't jump in between the two sheets.
+    func dismissCurrentSheet(thenShow nextSheet: HomepageSheet? = nil) {
         updateState(sheet: sheetToShow, state: false)
+
+        if let nextSheet {
+            updateState(sheet: nextSheet, state: true)
+        }
+
+        let anySheetWanted = stateQueue.sync {
+            homepageSheetState.values.contains { $0.shouldShow }
+        }
+        if !anySheetWanted {
+            isBlockingPresentationSubject.send(false)
+        }
     }
 }
