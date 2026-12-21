@@ -773,3 +773,154 @@ final class CompetitionEndAlertViewModelTests: XCTestCase {
         }
     }
 }
+
+// MARK: - Holding results while another sheet is up
+
+/// Stand-in for the homepage sheets, so tests can say when a sheet is up.
+private final class TestPresentationBlocker: IPresentationBlocker {
+    let subject: CurrentValueSubject<Bool, Never>
+
+    init(blocked: Bool) {
+        subject = CurrentValueSubject(blocked)
+    }
+
+    var isBlockingPresentation: Bool { subject.value }
+    var isBlockingPresentationPublisher: AnyPublisher<Bool, Never> { subject.eraseToAnyPublisher() }
+}
+
+extension CompetitionEndAlertViewModelTests {
+    private func makeVM(blocker: IPresentationBlocker) -> CompetitionEndAlertViewModel {
+        mockAuthManager.loggedInUserId = "test_user"
+        return CompetitionEndAlertViewModel(
+            competitionManager: mockCompetitionManager,
+            authenticationManager: mockAuthManager,
+            userDefaults: testUserDefaults,
+            presentationBlocker: blocker
+        )
+    }
+
+    func test_blockedAtLaunch_holdsResultsUntilUnblocked() async {
+        let blocker = TestPresentationBlocker(blocked: true)
+        let vm = makeVM(blocker: blocker)
+        let competition = makeArchivedCompetition(userPosition: 2)
+
+        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
+        await waitUntil(vm.currentEndCompetition != nil, timeout: 0.5)
+        XCTAssertNil(vm.currentEndCompetition, "Results must not be presented over another sheet")
+
+        blocker.subject.send(false)
+        await waitUntil(vm.currentEndCompetition != nil)
+        XCTAssertEqual(vm.currentEndCompetition?.competitionId, competition.competitionId)
+    }
+
+    func test_blockedAfterFirstResult_holdsNextResultUntilUnblocked() async {
+        let blocker = TestPresentationBlocker(blocked: false)
+        let vm = makeVM(blocker: blocker)
+        let comp1 = makeArchivedCompetition(name: "First", userPosition: 2)
+        let comp2 = makeArchivedCompetition(name: "Second", userPosition: 3)
+
+        mockCompetitionManager.return_competitionOverviews = [comp1.competitionId: comp1, comp2.competitionId: comp2]
+        await waitUntil(vm.currentEndCompetition != nil)
+        XCTAssertNotNil(vm.currentEndCompetition)
+
+        blocker.subject.send(true)
+        await waitUntil(vm.isPresentationBlocked)
+        vm.dismissCurrent()
+        XCTAssertNil(vm.currentEndCompetition)
+
+        await waitUntil(vm.currentEndCompetition != nil, timeout: 0.5)
+        XCTAssertNil(vm.currentEndCompetition)
+
+        blocker.subject.send(false)
+        await waitUntil(vm.currentEndCompetition != nil)
+        XCTAssertNotNil(vm.currentEndCompetition)
+    }
+
+    func test_repeatedPublishesWhileBlocked_queueEachResultOnce() async {
+        let blocker = TestPresentationBlocker(blocked: true)
+        let vm = makeVM(blocker: blocker)
+        let competition = makeArchivedCompetition(userPosition: 2)
+
+        // Overviews get re-published on every refresh (for example each time the app comes forward)
+        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
+        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
+        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
+        await waitUntil(false, timeout: 0.3)
+
+        blocker.subject.send(false)
+        await waitUntil(vm.currentEndCompetition != nil)
+        XCTAssertNotNil(vm.currentEndCompetition)
+
+        vm.dismissCurrent()
+        await waitUntil(vm.currentEndCompetition != nil, timeout: 0.5)
+        XCTAssertNil(vm.currentEndCompetition, "The same competition should only be shown once")
+    }
+
+    func test_blockedDuringConfettiLeadIn_waitsAndThenShows() async {
+        let blocker = TestPresentationBlocker(blocked: false)
+        let vm = makeVM(blocker: blocker)
+        let competition = makeArchivedCompetition(userPosition: 1)
+
+        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
+        await waitUntil(vm.shouldShowConfetti)
+        XCTAssertNil(vm.currentEndCompetition, "Still in the confetti lead-in")
+
+        blocker.subject.send(true)
+        await waitUntil(vm.currentEndCompetition != nil, timeout: 0.8)
+        XCTAssertNil(vm.currentEndCompetition)
+        XCTAssertFalse(vm.shouldShowConfetti)
+
+        blocker.subject.send(false)
+        await waitUntil(vm.currentEndCompetition != nil)
+        XCTAssertEqual(vm.currentEndCompetition?.competitionId, competition.competitionId)
+    }
+
+    // MARK: Health access prompt (real homepage sheet view model)
+
+    func test_healthPromptAtLaunch_holdsResultsUntilPromptFinishesDismissing() async {
+        let healthKitManager = MockHealthKitManager()
+        healthKitManager.shouldPromptUser = true
+        let sheetViewModel = HomepageSheetViewModel(appProtocolHandler: MockAppProtocolHandler(),
+                                                    healthKitManager: healthKitManager)
+        let vm = makeVM(blocker: sheetViewModel)
+        let competition = makeArchivedCompetition(userPosition: 2)
+
+        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
+        await waitUntil(vm.currentEndCompetition != nil, timeout: 0.5)
+        XCTAssertNil(vm.currentEndCompetition, "Old results must not knock the health access prompt off screen")
+
+        // The user grants access: the prompt is told to close but is still animating out
+        sheetViewModel.updateState(sheet: .permissionPrompt, state: false)
+        await waitUntil(vm.currentEndCompetition != nil, timeout: 0.5)
+        XCTAssertNil(vm.currentEndCompetition, "Wait until the prompt has fully dismissed")
+
+        // SwiftUI calls the sheet's onDismiss once it's gone
+        sheetViewModel.dismissCurrentSheet()
+        await waitUntil(vm.currentEndCompetition != nil)
+        XCTAssertEqual(vm.currentEndCompetition?.competitionId, competition.competitionId)
+    }
+
+    func test_noHealthPrompt_resultsShowRightAway() async {
+        let sheetViewModel = HomepageSheetViewModel(appProtocolHandler: MockAppProtocolHandler(),
+                                                    healthKitManager: MockHealthKitManager())
+        let vm = makeVM(blocker: sheetViewModel)
+        let competition = makeArchivedCompetition(userPosition: 2)
+
+        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
+        await waitUntil(vm.currentEndCompetition != nil)
+        XCTAssertEqual(vm.currentEndCompetition?.competitionId, competition.competitionId)
+    }
+
+    func test_dismissThenShowAnotherSheet_keepsResultsHeld() async {
+        let sheetViewModel = HomepageSheetViewModel(appProtocolHandler: MockAppProtocolHandler(),
+                                                    healthKitManager: MockHealthKitManager())
+        sheetViewModel.updateState(sheet: .settings, state: true)
+        XCTAssertTrue(sheetViewModel.isBlockingPresentation)
+
+        sheetViewModel.dismissCurrentSheet(thenShow: .createCompetition)
+        XCTAssertTrue(sheetViewModel.isBlockingPresentation)
+
+        sheetViewModel.dismissCurrentSheet()
+        XCTAssertFalse(sheetViewModel.isBlockingPresentation)
+    }
+}
