@@ -1,8 +1,9 @@
-name: Perform daily tasks (hourly cron)
+name: Perform daily tasks (manual)
 
+# The hourly schedule now runs from a scheduled task on a home server, because
+# GitHub's schedule trigger skipped most runs for this workflow.
+# This workflow stays for running the job by hand.
 on:
-  schedule:
-    - cron: '17 * * * *'
   workflow_dispatch:
 
 jobs:
