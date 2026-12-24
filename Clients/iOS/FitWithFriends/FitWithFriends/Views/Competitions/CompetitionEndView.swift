@@ -15,7 +15,7 @@
 //
 //  Tapping "Share" renders a standalone result card (CompetitionShareCardView) to an
 //  image via ImageRenderer and offers it — plus a hype sentence and the App Store link —
-//  through the system share sheet.
+//  through the system share sheet. A finished competition's own page shares the same thing.
 //
 
 import Accessibility
@@ -36,9 +36,7 @@ struct CompetitionEndView: View {
     @Environment(\.displayScale) private var displayScale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    /// Set to present the share sheet. The sheet is driven by its contents rather than a
-    /// separate flag: with a flag, SwiftUI could build the sheet before it saw the new items,
-    /// so the first tap on Share opened an empty sheet.
+    /// Set to present the share sheet.
     @State private var shareContent: ShareContent?
     @State private var confettiTrigger = 0
     /// The last podium opened from the recap, so going back returns to the same place in the list.
@@ -312,7 +310,7 @@ struct CompetitionEndView: View {
             CompetitionPodiumView(entries: viewModel.podiumEntries,
                                   scoringUnit: viewModel.currentEndCompetition?.scoringUnit ?? .points)
             CompetitionResultSummaryRow(placement: viewModel.userPlacement,
-                                        title: youFinishedTitle,
+                                        title: viewModel.finishedTitle,
                                         subline: viewModel.outcomeSubline,
                                         score: viewModel.userScoreValue,
                                         unitTag: viewModel.unitTagText)
@@ -323,11 +321,6 @@ struct CompetitionEndView: View {
         .padding(.bottom, 24)
         .frame(maxWidth: .infinity)
         .background(bodyBackground)
-    }
-
-    private var youFinishedTitle: String {
-        guard viewModel.userPlacement != nil else { return "Competition complete" }
-        return "You finished \(viewModel.userPositionOrdinal ?? "") of \(viewModel.memberCount)"
     }
 
     // MARK: - Actions
@@ -353,7 +346,7 @@ struct CompetitionEndView: View {
     @ViewBuilder
     private var shareAndStandingsButtons: some View {
         ghostButton(title: "Share", icon: "square.and.arrow.up", color: Color("Ink")) {
-            presentShare()
+            shareContent = viewModel.currentResult?.shareContent(displayScale: displayScale)
         }
         .accessibilityIdentifier("competitionEndShareButton")
 
@@ -410,38 +403,40 @@ struct CompetitionEndView: View {
         }
         .buttonStyle(.plain)
     }
+}
 
-    // MARK: - Share
+// MARK: - Sharing a result
 
-    private func presentShare() {
+extension CompetitionResult {
+    /// What Share offers for an ended competition: the rendered result card, a hype sentence,
+    /// and the App Store link. Never an invite, since nobody can compete in it any more.
+    @MainActor
+    func shareContent(displayScale: CGFloat) -> ShareContent {
         var items: [Any] = []
-        if let image = renderShareCard() {
+        if let image = renderShareCard(displayScale: displayScale) {
             items.append(image)
         }
-        items.append(viewModel.shareText)
+        items.append(shareText)
         if let url = URL(string: CompetitionEndAlertViewModel.appStoreURL) {
             items.append(url)
         }
-        shareContent = ShareContent(items: items)
+        return ShareContent(items: items)
     }
 
-    private struct ShareContent: Identifiable {
-        let id = UUID()
-        let items: [Any]
-    }
-
-    private func renderShareCard() -> UIImage? {
+    @MainActor
+    private func renderShareCard(displayScale: CGFloat) -> UIImage? {
         let card = CompetitionShareCardView(
-            outcome: viewModel.endOutcome,
-            competitionName: viewModel.currentEndCompetition?.competitionName ?? "",
-            accent: viewModel.headlineAccent,
-            entries: viewModel.podiumEntries,
-            scoringUnit: viewModel.currentEndCompetition?.scoringUnit ?? .points,
-            placement: viewModel.userPlacement,
-            youFinishedTitle: youFinishedTitle,
-            subline: viewModel.outcomeSubline,
-            score: viewModel.userScoreValue,
-            unitTag: viewModel.unitTagText
+            outcome: outcome,
+            competitionName: competition.competitionName,
+            accent: headlineAccent,
+            entries: podiumEntries,
+            scoringUnit: competition.scoringUnit,
+            placement: placement,
+            youFinishedTitle: finishedTitle,
+            subline: subline,
+            score: scoreValue,
+            unitTag: unitTag,
+            eyebrow: eyebrow
         )
         // Force light mode and the standard text size so the shared card reads consistently
         // regardless of device settings (the card has a fixed size).
@@ -701,6 +696,7 @@ struct CompetitionShareCardView: View {
     let subline: String
     let score: String
     let unitTag: String
+    var eyebrow = "Final results"
 
     private var won: Bool { outcome == .won }
 
@@ -733,7 +729,7 @@ struct CompetitionShareCardView: View {
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.white)
                 }
-                Text("Final results")
+                Text(eyebrow)
                     .font(.system(size: 10.5, weight: .semibold))
                     .tracking(1.05)
                     .textCase(.uppercase)

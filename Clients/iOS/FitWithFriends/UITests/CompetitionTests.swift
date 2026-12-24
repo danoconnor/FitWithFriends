@@ -148,6 +148,69 @@ final class CompetitionTests: FWFUITestBase {
         XCTAssertTrue(createWizard.waitForExistence(timeout: 10))
     }
 
+    /// Launches the app, opens a finished competition's page, and taps Share once. Copy is only
+    /// offered when there is something to share.
+    private func assertFirstTapSharesResults(competitionName: String, screenshot: String) {
+        launchApp(loggedIn: true)
+        XCTAssertTrue(homeScreen.waitForExistence(timeout: 10))
+
+        let drawer = app.buttons["competitionDrawer_Completed"]
+        XCTAssertTrue(drawer.waitForExistence(timeout: 15))
+        drawer.tap()
+
+        let row = app.staticTexts[competitionName]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        XCTAssertTrue(competitionDetailScreen.waitForExistence(timeout: 5))
+
+        let shareButton = app.buttons["competitionDetailShareButton"]
+        XCTAssertTrue(shareButton.waitForExistence(timeout: 5))
+        shareButton.tap()
+
+        let copyAction = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@", "Copy")).firstMatch
+        XCTAssertTrue(copyAction.waitForExistence(timeout: 15), "The first tap on Share offered nothing to share")
+        takeScreenshot(name: screenshot)
+    }
+
+    func testCreatorSharesResultsFromCompletedDetail() throws {
+        let competitionId = try createTestCompetition(name: "Creator Share Comp")
+        try setCompetitionDates(competitionId: competitionId,
+                                start: Date(timeIntervalSinceNow: -14 * 24 * 60 * 60),
+                                end: Date(timeIntervalSinceNow: -1 * 24 * 60 * 60))
+        try seedCompetitionWithUsers(competitionId: competitionId)
+
+        assertFirstTapSharesResults(competitionName: "Creator Share Comp", screenshot: "16_ShareCompletedCreator")
+    }
+
+    /// The bug: Share did nothing for anyone but the creator.
+    func testMemberSharesResultsFromCompletedDetail() throws {
+        // Seeding a competition is how the tests make other users; one of them creates the
+        // competition that the test user then joins.
+        let helperId = try createTestCompetition(name: "Helper Comp")
+        let creatorId = try XCTUnwrap(try seedCompetitionWithUsers(competitionId: helperId).first)
+        try makeAuthenticatedRequest(method: "POST", path: "competitions/delete", body: ["competitionId": helperId])
+
+        let competitionId = try createPublicCompetition(name: "Member Share Comp", createdBy: creatorId)
+        try makeUserPro()
+        let (_, joinResponse) = try makeAuthenticatedRequest(method: "POST", path: "competitions/joinPublic",
+                                                             body: ["competitionId": competitionId])
+        XCTAssertEqual(joinResponse.statusCode, 200, "Failed to join public competition")
+        // The shared clean-up deletes competitions, which only their creator can do.
+        let memberId = try XCTUnwrap(userId)
+        addTeardownBlock { [self] in
+            _ = try? makeAuthenticatedRequest(method: "POST", path: "competitions/leave",
+                                              body: ["userId": memberId, "competitionId": competitionId])
+        }
+
+        try seedCompetitionWithUsers(competitionId: competitionId)
+        try setCompetitionDates(competitionId: competitionId,
+                                start: Date(timeIntervalSinceNow: -14 * 24 * 60 * 60),
+                                end: Date(timeIntervalSinceNow: -1 * 24 * 60 * 60))
+
+        assertFirstTapSharesResults(competitionName: "Member Share Comp", screenshot: "17_ShareCompletedMember")
+    }
+
     func testScoringRulesSheetOpensFromDetail() throws {
         try createTestCompetition(name: "Rules Sheet Test")
 

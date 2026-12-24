@@ -1176,3 +1176,118 @@ extension CompetitionEndAlertViewModelTests {
         XCTAssertFalse(sheetViewModel.isBlockingPresentation)
     }
 }
+
+// MARK: - Share on a competition's own page
+
+@MainActor
+final class CompetitionDetailShareTests: XCTestCase {
+    private var mockCompetitionManager: MockCompetitionManager!
+    private var viewModel: CompetitionDetailViewModel!
+
+    override func setUp() {
+        super.setUp()
+        mockCompetitionManager = MockCompetitionManager()
+        // The invite is there to be had, so a test fails if a finished competition offers it.
+        mockCompetitionManager.return_competitionAdminDetail = CompetitionAdminDetails(competitionAccessToken: "INVITE_TOKEN")
+        let mockAuthManager = MockAuthenticationManager()
+        mockAuthManager.loggedInUserId = "test_user"
+        viewModel = CompetitionDetailViewModel(authenticationManager: mockAuthManager,
+                                               competitionManager: mockCompetitionManager,
+                                               serverEnvironmentManager: MockServerEnvironmentManager())
+    }
+
+    override func tearDown() {
+        viewModel = nil
+        mockCompetitionManager = nil
+        super.tearDown()
+    }
+
+    /// Three people, with the test user in second place unless they lead.
+    private func makeCompetition(endsInDays: Double,
+                                 state: CompetitionState,
+                                 isUserAdmin: Bool,
+                                 userLeads: Bool = false) -> CompetitionOverview {
+        CompetitionOverview(
+            name: "Step Showdown",
+            start: Date(timeIntervalSinceNow: 86400 * (endsInDays - 7)),
+            end: Date(timeIntervalSinceNow: 86400 * endsInDays),
+            currentResults: [
+                UserCompetitionPoints(userId: "test_user", firstName: "Test", lastName: "User", total: userLeads ? 500 : 300, today: 0),
+                UserCompetitionPoints(userId: "other_1", firstName: "Alice", lastName: "Chen", total: 400, today: 0),
+                UserCompetitionPoints(userId: "other_2", firstName: "Marcus", lastName: "Lee", total: 200, today: 0)
+            ],
+            isUserAdmin: isUserAdmin,
+            competitionState: state
+        )
+    }
+
+    private func assertSharesResults(isUserAdmin: Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
+        let competition = makeCompetition(endsInDays: -3, state: .archived, isUserAdmin: isUserAdmin)
+
+        await viewModel.share(competition, displayScale: 2)
+
+        let items = try XCTUnwrap(viewModel.shareContent?.items, "Share offered nothing", file: file, line: line)
+        XCTAssertEqual(items.compactMap { $0 as? UIImage }.count, 1, "Expected the results card", file: file, line: line)
+        XCTAssertEqual(items.compactMap { $0 as? String },
+                       ["I finished 2nd of 3 in Step Showdown on Fit with Friends. 💪"], file: file, line: line)
+        XCTAssertEqual(items.compactMap { ($0 as? URL)?.absoluteString },
+                       [CompetitionEndAlertViewModel.appStoreURL], "Expected no invite link", file: file, line: line)
+        XCTAssertEqual(mockCompetitionManager.getCompetitionAdminDetailCallCount, 0, file: file, line: line)
+    }
+
+    func test_finishedCompetition_memberSharesResults() async throws {
+        try await assertSharesResults(isUserAdmin: false)
+    }
+
+    func test_finishedCompetition_creatorSharesResultsNotInvite() async throws {
+        try await assertSharesResults(isUserAdmin: true)
+    }
+
+    func test_finishedCompetition_sharesSameTextAsPopup() async throws {
+        let competition = makeCompetition(endsInDays: -3, state: .archived, isUserAdmin: false, userLeads: true)
+
+        await viewModel.share(competition, displayScale: 2)
+
+        let text = viewModel.shareContent?.items.compactMap { $0 as? String }.first
+        XCTAssertEqual(text, "🏆 I finished 1st of 3 in Step Showdown on Fit with Friends!")
+    }
+
+    func test_runningCompetition_creatorStillSharesInvite() async throws {
+        let competition = makeCompetition(endsInDays: 3, state: .notStartedOrActive, isUserAdmin: true)
+
+        await viewModel.share(competition, displayScale: 2)
+
+        let items = try XCTUnwrap(viewModel.shareContent?.items)
+        XCTAssertEqual(items.count, 1)
+        let url = try XCTUnwrap(items.first as? URL)
+        XCTAssertTrue(url.absoluteString.contains("INVITE_TOKEN"), "Expected the invite link, got \(url)")
+        XCTAssertEqual(mockCompetitionManager.getCompetitionAdminDetailCallCount, 1)
+    }
+
+    func test_runningCompetition_failedInviteOpensNoShareSheet() async {
+        mockCompetitionManager.return_competitionAdminDetail = nil
+        let competition = makeCompetition(endsInDays: 3, state: .notStartedOrActive, isUserAdmin: true)
+
+        await viewModel.share(competition, displayScale: 2)
+
+        XCTAssertNil(viewModel.shareContent)
+    }
+
+    /// Between the end date and the final scores the standings can still change.
+    func test_finishedButNotFinal_doesNotClaimAWin() async throws {
+        let competition = makeCompetition(endsInDays: -0.5, state: .processingResults, isUserAdmin: false, userLeads: true)
+        let result = CompetitionResult(competition: competition, userId: "test_user")
+
+        XCTAssertEqual(result.outcome, .mid)
+        XCTAssertEqual(result.eyebrow, "Results so far")
+        XCTAssertEqual(result.headlineAccent, "In the lead.")
+        XCTAssertEqual(result.finishedTitle, "1st of 3 so far")
+
+        await viewModel.share(competition, displayScale: 2)
+        let items = try XCTUnwrap(viewModel.shareContent?.items)
+        XCTAssertEqual(items.compactMap { $0 as? UIImage }.count, 1)
+        let text = try XCTUnwrap(items.compactMap { $0 as? String }.first)
+        XCTAssertFalse(text.contains("finished"), "Claimed a final place in '\(text)'")
+        XCTAssertEqual(mockCompetitionManager.getCompetitionAdminDetailCallCount, 0)
+    }
+}

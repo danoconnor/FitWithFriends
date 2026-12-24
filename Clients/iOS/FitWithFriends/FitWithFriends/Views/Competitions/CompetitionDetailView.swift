@@ -11,18 +11,17 @@ struct CompetitionDetailView: View {
     private let competitionOverview: CompetitionOverview
     private let homepageSheetViewModel: HomepageSheetViewModel
     private let objectGraph: IObjectGraph
-    private let viewModel: CompetitionDetailViewModel
     /// Invoked when the user taps the rematch CTA on a completed competition. The parent
     /// opens the create wizard from this sheet's onDismiss — presenting it here, while the
     /// sheet is still animating out, gets dropped by SwiftUI.
     private let onRematch: () -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.displayScale) private var displayScale
     @State private var actionInProgress = false
-    @State private var shouldShowShareSheet = false
-    @State private var shareUrl: URL?
     @State private var showScoringRules = false
 
+    @StateObject private var viewModel: CompetitionDetailViewModel
     @StateObject private var recapViewModel: CompetitionRecapViewModel
 
     init(competitionOverview: CompetitionOverview,
@@ -33,8 +32,10 @@ struct CompetitionDetailView: View {
         self.homepageSheetViewModel = homepageSheetViewModel
         self.objectGraph = objectGraph
         self.onRematch = onRematch
-        viewModel = CompetitionDetailViewModel(competitionManager: objectGraph.competitionManager,
-                                               homepageSheetViewModel: homepageSheetViewModel)
+        _viewModel = StateObject(wrappedValue: CompetitionDetailViewModel(
+            authenticationManager: objectGraph.authenticationManager,
+            competitionManager: objectGraph.competitionManager,
+            serverEnvironmentManager: objectGraph.serverEnvironmentManager))
         _recapViewModel = StateObject(wrappedValue: CompetitionRecapViewModel(competitionManager: objectGraph.competitionManager))
     }
 
@@ -143,10 +144,8 @@ struct CompetitionDetailView: View {
                                                   userId: loggedInUserId,
                                                   finalTotal: finalTotal)
             }
-            .sheet(isPresented: $shouldShowShareSheet) {
-                if let shareUrl {
-                    ShareSheet(url: shareUrl)
-                }
+            .sheet(item: $viewModel.shareContent) { content in
+                ShareSheet(activityItems: content.items)
             }
             .sheet(isPresented: $showScoringRules) {
                 ScoringRulesSheet(competitionOverview: competitionOverview)
@@ -160,6 +159,12 @@ struct CompetitionDetailView: View {
         competitionOverview.finalPlacement(for: loggedInUserId) == 1
     }
 
+    /// A win isn't certain until the server archives the results, and the shared card won't
+    /// claim one before then.
+    private var shareTitle: String {
+        didWin && competitionOverview.competitionState == .archived ? "Share your win" : "Share recap"
+    }
+
     private var completedCtaStack: some View {
         VStack(spacing: 10) {
             FWFPrimaryButton(didWin ? "Defend your title" : "Demand a rematch", icon: "trophy") {
@@ -171,9 +176,10 @@ struct CompetitionDetailView: View {
             }
             .accessibilityIdentifier("competitionDetailRematchButton")
 
-            FWFSecondaryButton(didWin ? "Share your win" : "Share recap", icon: "square.and.arrow.up") {
+            FWFSecondaryButton(shareTitle, icon: "square.and.arrow.up") {
                 shareCompetition()
             }
+            .accessibilityIdentifier("competitionDetailShareButton")
         }
     }
 
@@ -193,6 +199,7 @@ struct CompetitionDetailView: View {
                 chromeButton(systemName: "square.and.arrow.up") {
                     shareCompetition()
                 }
+                .accessibilityIdentifier("competitionDetailTopShareButton")
             }
             actionMenuButton
         }
@@ -250,22 +257,7 @@ struct CompetitionDetailView: View {
     }
 
     private func shareCompetition() {
-        Task.detached {
-            do {
-                let adminDetail = try await objectGraph.competitionManager.getCompetitionAdminDetail(for: competitionOverview.competitionId)
-                let url = JoinCompetitionProtocolData.createWebsiteUrl(
-                    serverBaseUrl: objectGraph.serverEnvironmentManager.baseUrl,
-                    competitionId: adminDetail.competitionId,
-                    competitionToken: adminDetail.competitionAccessToken
-                )
-                await MainActor.run {
-                    self.shareUrl = url
-                    self.shouldShowShareSheet = true
-                }
-            } catch {
-                Logger.traceError(message: "Failed to get admin details for \(competitionOverview.competitionId)", error: error)
-            }
-        }
+        Task { await viewModel.share(competitionOverview, displayScale: displayScale) }
     }
 }
 

@@ -388,80 +388,32 @@ class CompetitionEndAlertViewModel: ObservableObject {
         case last
     }
 
-    var endOutcome: EndOutcome {
-        guard let competition = currentEndCompetition,
-              let position = userPosition(in: competition) else {
-            return .mid
+    /// The result of the competition whose podium is showing.
+    var currentResult: CompetitionResult? {
+        currentEndCompetition.map {
+            CompetitionResult(competition: $0, userId: authenticationManager.loggedInUserId)
         }
-        if position == 1 { return .won }
-        if position == competition.currentResults.count { return .last }
-        return .mid
     }
+
+    var endOutcome: EndOutcome { currentResult?.outcome ?? .mid }
 
     /// The current user's 1-based final placement, or `nil` when they weren't in the results.
-    var userPlacement: Int? {
-        guard let competition = currentEndCompetition else { return nil }
-        return userPosition(in: competition)
-    }
+    var userPlacement: Int? { currentResult?.placement }
 
     /// Whether the user landed on the podium (top 3) — drives the highlighted pedestal.
-    var isUserOnPodium: Bool {
-        guard let placement = userPlacement else { return false }
-        return placement <= 3
-    }
+    var isUserOnPodium: Bool { currentResult?.isOnPodium ?? false }
 
     /// Total number of competitors.
-    var memberCount: Int {
-        currentEndCompetition?.currentResults.count ?? 0
-    }
+    var memberCount: Int { currentResult?.memberCount ?? 0 }
 
     /// Italic serif accent rendered on the second line of the headline.
-    var headlineAccent: String {
-        switch endOutcome {
-        case .won:  return "You won."
-        case .mid:  return isUserOnPodium ? "On the podium." : "Strong showing."
-        case .last: return "Every day counts."
-        }
-    }
+    var headlineAccent: String { currentResult?.headlineAccent ?? "" }
+
+    /// "You finished 3rd of 8"
+    var finishedTitle: String { currentResult?.finishedTitle ?? "Competition complete" }
 
     /// One-line subline under the "You finished" title.
-    var outcomeSubline: String {
-        switch endOutcome {
-        case .won:
-            return "First place is yours. Nobody closed more."
-        case .mid:
-            return midPackSubline
-        case .last:
-            return "You logged \(competitionDayCount) days and never quit. That's the whole point."
-        }
-    }
-
-    /// How close the user came to the next step up: the winner for 2nd place, the podium for
-    /// everyone below it.
-    private var midPackSubline: String {
-        guard let competition = currentEndCompetition, let placement = userPlacement else {
-            return "The final results are in."
-        }
-        if placement == 3 { return "You earned that spot." }
-
-        let sorted = competition.currentResults.sorted()
-        let target = sorted[placement == 2 ? 0 : 2]
-        guard let targetTotal = target.totalPoints,
-              let userTotal = sorted[placement - 1].totalPoints,
-              targetTotal > userTotal else {
-            return placement == 2 ? "Neck and neck for first." : "Right in the hunt."
-        }
-        let gap = ScoringValueFormatter.format(targetTotal - userTotal, unit: competition.scoringUnit)
-        return placement == 2 ? "\(gap) behind \(target.firstName)." : "\(gap) from the podium."
-    }
-
-    /// Whole calendar days the competition spanned (inclusive), floored at 1. Derived from the
-    /// date range so it's available immediately, without waiting on the daily-summary load.
-    private var competitionDayCount: Int {
-        guard let competition = currentEndCompetition else { return 0 }
-        let days = Calendar.current.dateComponents([.day], from: competition.startDate, to: competition.endDate).day ?? 0
-        return max(1, days)
-    }
+    var outcomeSubline: String { currentResult?.subline ?? "" }
 
     /// One podium slot for the top-3 visualization.
     struct PodiumEntry: Identifiable {
@@ -473,60 +425,21 @@ class CompetitionEndAlertViewModel: ObservableObject {
         let isCurrentUser: Bool
     }
 
-    /// The competition's actual top three, ordered 1 → 3. Always the real top 3 — when the user
-    /// finished mid-pack or last they won't appear here, only in the "You finished" row below.
-    var podiumEntries: [PodiumEntry] {
-        guard let competition = currentEndCompetition else { return [] }
-        let userId = authenticationManager.loggedInUserId
-        return competition.currentResults.sorted().prefix(3).enumerated().map { index, points in
-            PodiumEntry(position: index + 1,
-                        firstName: points.firstName,
-                        displayName: points.displayName,
-                        points: points.totalPoints,
-                        isCurrentUser: points.userId == userId)
-        }
-    }
+    /// The competition's actual top three, ordered 1 → 3.
+    var podiumEntries: [PodiumEntry] { currentResult?.podiumEntries ?? [] }
 
-    /// The user's total score, formatted compactly without a unit suffix (the row shows a
-    /// separate "PTS"/"STEPS"/… tag beside it).
-    var userScoreValue: String {
-        guard let competition = currentEndCompetition,
-              let row = competition.currentResults.first(where: { $0.userId == authenticationManager.loggedInUserId }),
-              let total = row.totalPoints else { return "—" }
-        return ScoringValueFormatter.formatCompact(total, unit: competition.scoringUnit)
-    }
+    /// The user's total score, formatted compactly without a unit suffix.
+    var userScoreValue: String { currentResult?.scoreValue ?? "—" }
 
     /// App Store listing for Fit with Friends — the payload attached to a shared result so
     /// recipients can download the app.
     static let appStoreURL = "https://apps.apple.com/app/id1620795451"
 
-    /// Hype-friend result sentence that accompanies the shared result card. Trophy emoji is
-    /// earned only on a win, matching the rest of the design's voice.
-    var shareText: String {
-        guard let competition = currentEndCompetition, let ordinal = userPositionOrdinal else {
-            return "Check out my results on Fit with Friends!"
-        }
-        switch endOutcome {
-        case .won:
-            return "🏆 I finished \(ordinal) of \(memberCount) in \(competition.competitionName) on Fit with Friends!"
-        case .mid:
-            return "I finished \(ordinal) of \(memberCount) in \(competition.competitionName) on Fit with Friends. 💪"
-        case .last:
-            return "I logged \(competitionDayCount) days in \(competition.competitionName) on Fit with Friends and never quit. 💪"
-        }
-    }
+    /// Hype-friend result sentence that accompanies the shared result card.
+    var shareText: String { currentResult?.shareText ?? "" }
 
     /// Short, uppercase unit tag shown beside the user's score ("PTS", "STEPS", "KCAL", …).
-    var unitTagText: String {
-        guard let competition = currentEndCompetition else { return "PTS" }
-        switch competition.scoringUnit {
-        case .points:  return "PTS"
-        case .steps:   return "STEPS"
-        case .kcal:    return "KCAL"
-        case .minutes: return "MIN"
-        case .meters:  return Locale.current.measurementSystem == .metric ? "KM" : "MI"
-        }
-    }
+    var unitTagText: String { currentResult?.unitTag ?? "PTS" }
 
     /// Number of days where the user closed all three Apple Activity rings.
     var daysClosedAllRings: Int {
@@ -640,4 +553,144 @@ class CompetitionEndAlertViewModel: ObservableObject {
         return "You finished in \(ord) place."
     }
     func alertDismissed() { dismissCurrent() }
+}
+
+// MARK: - One competition's result
+
+/// How an ended competition turned out for one user. Used by the results popup, and by Share on
+/// a finished competition's own page, so both describe and share a result the same way.
+struct CompetitionResult {
+    typealias Outcome = CompetitionEndAlertViewModel.EndOutcome
+    typealias PodiumEntry = CompetitionEndAlertViewModel.PodiumEntry
+
+    let competition: CompetitionOverview
+    let userId: String?
+
+    /// The server keeps accepting late activity for a while after a competition ends. Until it
+    /// archives the competition the standings can still change, so nothing shared before then
+    /// claims a final place. (The results popup only ever shows archived competitions.)
+    var isFinal: Bool { competition.competitionState == .archived }
+
+    /// The user's 1-based placement, or `nil` when they aren't in the results.
+    var placement: Int? { competition.finalPlacement(for: userId) }
+
+    var memberCount: Int { competition.currentResults.count }
+
+    var isOnPodium: Bool { (placement ?? .max) <= 3 }
+
+    var outcome: Outcome {
+        guard isFinal, let placement else { return .mid }
+        if placement == 1 { return .won }
+        return placement == memberCount ? .last : .mid
+    }
+
+    private var ordinal: String? {
+        placement.map { CompetitionOverviewViewModel.ordinal($0) }
+    }
+
+    /// Small label at the top of the share card.
+    var eyebrow: String { isFinal ? "Final results" : "Results so far" }
+
+    /// Italic serif accent on the second line of the headline.
+    var headlineAccent: String {
+        switch outcome {
+        case .won:  return "You won."
+        case .mid:
+            if !isFinal && placement == 1 { return "In the lead." }
+            return isOnPodium ? "On the podium." : "Strong showing."
+        case .last: return "Every day counts."
+        }
+    }
+
+    /// "You finished 3rd of 8"
+    var finishedTitle: String {
+        guard let ordinal else { return "Competition complete" }
+        return isFinal ? "You finished \(ordinal) of \(memberCount)" : "\(ordinal) of \(memberCount) so far"
+    }
+
+    /// One-line subline under the "You finished" title.
+    var subline: String {
+        guard isFinal else { return "The final scores are still coming in." }
+        switch outcome {
+        case .won:
+            return "First place is yours. Nobody closed more."
+        case .mid:
+            return midPackSubline
+        case .last:
+            return "You logged \(dayCount) days and never quit. That's the whole point."
+        }
+    }
+
+    /// How close the user came to the next step up: the winner for 2nd place, the podium for
+    /// everyone below it.
+    private var midPackSubline: String {
+        guard let placement else { return "The final results are in." }
+        if placement == 3 { return "You earned that spot." }
+
+        let sorted = competition.currentResults.sorted()
+        let target = sorted[placement == 2 ? 0 : 2]
+        guard let targetTotal = target.totalPoints,
+              let userTotal = sorted[placement - 1].totalPoints,
+              targetTotal > userTotal else {
+            return placement == 2 ? "Neck and neck for first." : "Right in the hunt."
+        }
+        let gap = ScoringValueFormatter.format(targetTotal - userTotal, unit: competition.scoringUnit)
+        return placement == 2 ? "\(gap) behind \(target.firstName)." : "\(gap) from the podium."
+    }
+
+    /// Whole calendar days the competition spanned (inclusive), floored at 1. Derived from the
+    /// date range so it's available immediately, without waiting on the daily-summary load.
+    private var dayCount: Int {
+        let days = Calendar.current.dateComponents([.day], from: competition.startDate, to: competition.endDate).day ?? 0
+        return max(1, days)
+    }
+
+    /// The competition's actual top three, ordered 1 → 3. Always the real top 3 — when the user
+    /// finished mid-pack or last they won't appear here, only in the "You finished" row below.
+    var podiumEntries: [PodiumEntry] {
+        competition.currentResults.sorted().prefix(3).enumerated().map { index, points in
+            PodiumEntry(position: index + 1,
+                        firstName: points.firstName,
+                        displayName: points.displayName,
+                        points: points.totalPoints,
+                        isCurrentUser: points.userId == userId)
+        }
+    }
+
+    /// The user's total score, formatted compactly without a unit suffix (the row shows a
+    /// separate "PTS"/"STEPS"/… tag beside it).
+    var scoreValue: String {
+        guard let row = competition.currentResults.first(where: { $0.userId == userId }),
+              let total = row.totalPoints else { return "—" }
+        return ScoringValueFormatter.formatCompact(total, unit: competition.scoringUnit)
+    }
+
+    /// Short, uppercase unit tag shown beside the user's score ("PTS", "STEPS", "KCAL", …).
+    var unitTag: String {
+        switch competition.scoringUnit {
+        case .points:  return "PTS"
+        case .steps:   return "STEPS"
+        case .kcal:    return "KCAL"
+        case .minutes: return "MIN"
+        case .meters:  return Locale.current.measurementSystem == .metric ? "KM" : "MI"
+        }
+    }
+
+    /// Hype-friend result sentence that accompanies the shared result card. Trophy emoji is
+    /// earned only on a win, matching the rest of the design's voice.
+    var shareText: String {
+        guard let ordinal else { return "Check out my results on Fit with Friends!" }
+        let name = competition.competitionName
+        guard isFinal else {
+            return "I'm \(ordinal) of \(memberCount) in \(name) on Fit with Friends, with the final scores still coming in. 💪"
+        }
+        switch outcome {
+        case .won:
+            return "🏆 I finished \(ordinal) of \(memberCount) in \(name) on Fit with Friends!"
+        case .mid:
+            return "I finished \(ordinal) of \(memberCount) in \(name) on Fit with Friends. 💪"
+        case .last:
+            return "I logged \(dayCount) days in \(name) on Fit with Friends and never quit. 💪"
+        }
+    }
 }

@@ -265,8 +265,10 @@ class FWFUITestBase: XCTestCase {
     }
 
     /// Create a public competition via the admin endpoint and return the competition ID.
+    /// The test user is its creator unless `createdBy` names someone else.
     @discardableResult
-    func createPublicCompetition(name: String = "UI Test Public Competition") throws -> String {
+    func createPublicCompetition(name: String = "UI Test Public Competition",
+                                 createdBy adminUserId: String? = nil) throws -> String {
         let startDate = ISO8601DateFormatter().string(from: Date())
         let endDate = ISO8601DateFormatter().string(from: Date(timeIntervalSinceNow: 7 * 24 * 60 * 60))
 
@@ -281,7 +283,7 @@ class FWFUITestBase: XCTestCase {
             "startDate": startDate,
             "endDate": endDate,
             "ianaTimezone": TimeZone.current.identifier,
-            "adminUserId": userId!
+            "adminUserId": adminUserId ?? userId!
         ]
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
