@@ -3,8 +3,9 @@
 //  FitWithFriends UITests
 //
 //  Note: the redesign replaces the old `UIAlert` with a full-screen
-//  `CompetitionEndView` cover. Tests now look for the screen's accessibility
-//  identifier rather than `app.alerts.firstMatch`.
+//  `CompetitionEndView` sheet. Tests now look for the screen's accessibility
+//  identifier rather than `app.alerts.firstMatch`. Several ended competitions share one
+//  sheet: a recap list whose rows open each podium.
 //
 
 import XCTest
@@ -62,6 +63,61 @@ final class CompetitionEndedAlertTests: FWFUITestBase {
         XCTAssertTrue(app.otherElements["createWizard"].waitForExistence(timeout: 10))
 
         takeScreenshot(name: "12_RematchCreateWizard")
+    }
+
+    func testSeveralEndedCompetitionsShareOneRecap() throws {
+        for (name, points) in [("Step Showdown", 500), ("Ring Rumble", 300), ("Move Month", 200)] {
+            let competitionId = try createTestCompetition(name: name)
+            try setCompetitionArchived(competitionId: competitionId, userPoints: points)
+        }
+
+        launchApp(loggedIn: true)
+        XCTAssertTrue(homeScreen.waitForExistence(timeout: 30))
+        XCTAssertTrue(endScreen.waitForExistence(timeout: 30))
+
+        let rows = app.buttons.matching(identifier: "competitionRecapRow")
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertEqual(rows.count, 3)
+        takeScreenshot(name: "13_CompetitionRecap")
+
+        // Open a podium and come back to the list
+        rows.firstMatch.tap()
+        let backButton = app.buttons["competitionEndBackToRecap"]
+        XCTAssertTrue(backButton.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["competitionEndRematchButton"].exists)
+        takeScreenshot(name: "14_CompetitionRecapPodium")
+        backButton.tap()
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5))
+
+        // One Done closes all of them for good
+        endDismissButton.tap()
+        XCTAssertTrue(endScreen.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(endScreen.waitForExistence(timeout: 5))
+    }
+
+    func testFullStandingsReturnsToRecap() throws {
+        for name in ["Step Showdown", "Ring Rumble"] {
+            let competitionId = try createTestCompetition(name: name)
+            try setCompetitionArchived(competitionId: competitionId, userPoints: 500)
+        }
+
+        launchApp(loggedIn: true)
+        XCTAssertTrue(endScreen.waitForExistence(timeout: 30))
+
+        let rows = app.buttons.matching(identifier: "competitionRecapRow")
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5))
+        rows.firstMatch.tap()
+        let standingsButton = app.buttons["competitionEndStandingsButton"]
+        XCTAssertTrue(standingsButton.waitForExistence(timeout: 5))
+        standingsButton.tap()
+
+        let detailScreen = app.staticTexts["competitionDetailScreen"]
+        XCTAssertTrue(detailScreen.waitForExistence(timeout: 10))
+        // Drag the standings sheet down to close it
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
+
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10))
     }
 
     func testProcessingResultsCompetitionDoesNotShowAlert() throws {

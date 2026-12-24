@@ -20,12 +20,28 @@ class CompetitionEndAlertViewModel: ObservableObject {
         case last
     }
 
-    @Published var currentEndCompetition: CompetitionOverview?
+    /// How long after a competition ends its results are still worth popping up. Older ones
+    /// (e.g. on a new phone, which has no record of what was already seen) just stay in the
+    /// home screen's "Completed" drawer.
+    static let maxResultAgeInDays = 30
+
+    /// True while the results sheet should be on screen.
+    @Published private(set) var isPresentingResults: Bool = false
+
+    /// Every result announced by the current sheet: wins first, then the most recently ended.
+    /// More than one is shown as a recap list; a single one goes straight to its podium.
+    @Published private(set) var recapCompetitions: [CompetitionOverview] = []
+
+    /// How many unseen results were left out of the recap for being too old.
+    @Published private(set) var olderResultsCount: Int = 0
+
+    /// The competition whose podium is showing. `nil` while the recap list is showing.
+    @Published private(set) var currentEndCompetition: CompetitionOverview?
     @Published var shouldShowConfetti: Bool = false
     @Published var dailySummaries: [DailySummary] = []
     @Published var isLoadingSummaries: Bool = false
 
-    private var pendingCompetitions: [CompetitionOverview] = []
+    private var latestOverviews: [UUID: CompetitionOverview] = [:]
     private var cancellable: AnyCancellable?
     private var presentationBlockerCancellable: AnyCancellable?
     private let authenticationManager: IAuthenticationManager
@@ -33,13 +49,20 @@ class CompetitionEndAlertViewModel: ObservableObject {
     private let userDefaults: UserDefaults
     private let presentationBlocker: IPresentationBlocker?
 
-    /// True while another screen (e.g. the health access prompt) is up. Ended competitions
-    /// wait in the queue until it's gone, because presenting the results sheet would make
-    /// SwiftUI dismiss that screen before the user can use it.
+    /// True while another screen (e.g. the health access prompt) is up. Results wait until
+    /// it's gone, because presenting the results sheet would make SwiftUI dismiss that screen
+    /// before the user can use it.
     private(set) var isPresentationBlocked: Bool
 
-    /// Competition waiting out the confetti lead-in before its sheet is presented.
-    private var scheduledCompetitionId: UUID?
+    /// True during the confetti lead-in, before the sheet is presented.
+    private var isLeadInScheduled = false
+
+    /// True from when the sheet is told to close until SwiftUI reports it's gone. Presenting
+    /// again before then gets dropped, or closes the new sheet along with the old one.
+    private var isWaitingForDismissal = false
+
+    /// Wins that already got their confetti, so coming back to the recap doesn't replay it.
+    private var celebratedCompetitionIds = Set<UUID>()
 
     init(competitionManager: ICompetitionManager,
          authenticationManager: IAuthenticationManager,
@@ -58,91 +81,172 @@ class CompetitionEndAlertViewModel: ObservableObject {
         presentationBlockerCancellable = presentationBlocker?.isBlockingPresentationPublisher
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                self?.presentationBlockerChanged()
+                self?.presentResultsIfNeeded()
             }
 
         cancellable = competitionManager.competitionOverviewsPublisher
             .receive(on: DispatchQueue.main)
             .sink { [weak self] overviews in
-                self?.processNewOverviews(overviews)
+                self?.latestOverviews = overviews
+                self?.presentResultsIfNeeded()
             }
     }
 
-    private func presentationBlockerChanged() {
-        // Re-read rather than trusting the delivered value: a dismiss immediately followed by
-        // a new sheet request sends false then true, and only the latest state matters.
+    // MARK: - Presenting
+
+    /// Re-reads the blocker rather than trusting a delivered value: a dismiss immediately
+    /// followed by a new sheet request sends false then true, and only the latest state matters.
+    private func refreshPresentationBlocked() {
         isPresentationBlocked = presentationBlocker?.isBlockingPresentation ?? false
-        showNextIfNeeded()
     }
 
-    private func processNewOverviews(_ overviews: [UUID: CompetitionOverview]) {
-        guard currentEndCompetition == nil else { return }
-
-        // Overviews are re-published on every refresh, so skip anything already waiting.
-        var queuedIds = Set(pendingCompetitions.map { $0.competitionId })
-        if let scheduledCompetitionId {
-            queuedIds.insert(scheduledCompetitionId)
-        }
-
-        let unseen = overviews.values
+    /// Ended competitions the user hasn't seen the results of, split by whether they ended
+    /// recently enough to announce.
+    private func unseenResults() -> (recent: [CompetitionOverview], older: [CompetitionOverview]) {
+        let unseen = latestOverviews.values
             .filter { $0.competitionState == .archived }
             .filter { !userDefaults.bool(forKey: seenKey(for: $0.competitionId)) }
-            .filter { !queuedIds.contains($0.competitionId) }
-            .sorted { $0.endDate > $1.endDate }
 
-        pendingCompetitions.append(contentsOf: unseen)
-        showNextIfNeeded()
+        let cutoff = Calendar.current.date(byAdding: .day, value: -Self.maxResultAgeInDays, to: Date()) ?? .distantPast
+        let recent = unseen
+            .filter { $0.endDate >= cutoff }
+            .sorted { lhs, rhs in
+                let lhsWon = userPosition(in: lhs) == 1
+                let rhsWon = userPosition(in: rhs) == 1
+                if lhsWon != rhsWon { return lhsWon }
+                if lhs.endDate != rhs.endDate { return lhs.endDate > rhs.endDate }
+                return lhs.competitionName < rhs.competitionName
+            }
+        return (recent, unseen.filter { $0.endDate < cutoff })
     }
 
-    func dismissCurrent() {
-        if let current = currentEndCompetition {
-            userDefaults.set(true, forKey: seenKey(for: current.competitionId))
+    private func presentResultsIfNeeded() {
+        refreshPresentationBlocked()
+        guard !isPresentingResults,
+              !isLeadInScheduled,
+              !isWaitingForDismissal,
+              !isPresentationBlocked else { return }
+
+        let (recent, older) = unseenResults()
+        guard !recent.isEmpty else {
+            // Nothing worth interrupting for. Remember the old ones so they aren't counted
+            // again alongside the next result.
+            markSeen(older)
+            return
         }
-        shouldShowConfetti = false
+
+        let hasNewWin = recent.contains {
+            userPosition(in: $0) == 1 && !celebratedCompetitionIds.contains($0.competitionId)
+        }
+        guard hasNewWin else {
+            present(recent, older: older)
+            return
+        }
+
+        // Confetti celebrates a win only, once per popup however many wins are in it. Start it
+        // first so particles are already in motion when the sheet appears.
+        shouldShowConfetti = true
+        isLeadInScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            guard let self else { return }
+            self.isLeadInScheduled = false
+
+            // A homepage sheet was requested during the lead-in; the results come back once
+            // that sheet is gone.
+            self.refreshPresentationBlocked()
+            guard !self.isPresentationBlocked else {
+                self.shouldShowConfetti = false
+                return
+            }
+
+            // Look again, in case more results arrived during the lead-in.
+            let (recent, older) = self.unseenResults()
+            guard !recent.isEmpty else {
+                self.shouldShowConfetti = false
+                return
+            }
+            self.present(recent, older: older)
+        }
+    }
+
+    private func present(_ results: [CompetitionOverview], older: [CompetitionOverview]) {
+        recapCompetitions = results
+        olderResultsCount = older.count
+        for result in results where userPosition(in: result) == 1 {
+            celebratedCompetitionIds.insert(result.competitionId)
+        }
+
+        // The user is about to see these final results, so tell the server to suppress the
+        // fallback pushes for them.
+        markNotificationsSeen(for: results.map { $0.competitionId })
+
+        if results.count == 1 {
+            showPodium(for: results[0])
+        }
+        isPresentingResults = true
+    }
+
+    // MARK: - Recap navigation
+
+    /// True when several competitions ended, so the sheet has a list to go back to.
+    var isRecap: Bool { recapCompetitions.count > 1 }
+
+    /// Opens one competition's podium from the recap list.
+    func showPodium(for competition: CompetitionOverview) {
+        currentEndCompetition = competition
+        dailySummaries = []
+        loadSummaries()
+    }
+
+    func returnToRecap() {
+        guard isRecap else { return }
         currentEndCompetition = nil
         dailySummaries = []
-        showNextIfNeeded()
     }
 
-    private func showNextIfNeeded() {
-        guard currentEndCompetition == nil,
-              scheduledCompetitionId == nil,
-              !isPresentationBlocked,
-              let next = pendingCompetitions.first else { return }
-        pendingCompetitions.removeFirst()
+    // MARK: - Dismissing
 
-        // The user is about to see the final results, so tell the server to suppress
-        // the fallback push for this competition.
-        markNotificationsSeen(for: next.competitionId)
+    /// Closes the results sheet and marks everything it announced as seen. Safe to call again
+    /// while it's closing: SwiftUI also reports the dismissal through the sheet's binding.
+    func dismissCurrent() {
+        guard isPresentingResults else { return }
+        markSeen(recapCompetitions)
+        markSeen(unseenResults().older)
+        closeSheet()
+    }
 
-        let position = userPosition(in: next) ?? Int.max
-        // The podium sheet (Direction B) celebrates a win only — confetti fires
-        // exclusively when the user finishes 1st. Podium finishes 2nd/3rd are
-        // still honored visually by the podium, but without confetti.
-        let willShowConfetti = position == 1
-        if willShowConfetti {
-            // Start confetti first so particles are already in motion when the
-            // sheet appears, keeping them visible to the user.
-            shouldShowConfetti = true
-            scheduledCompetitionId = next.competitionId
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
-                guard let self else { return }
-                self.scheduledCompetitionId = nil
-
-                // A homepage sheet was requested during the lead-in; put this one back
-                // and show it once that sheet is gone.
-                guard !self.isPresentationBlocked else {
-                    self.shouldShowConfetti = false
-                    self.pendingCompetitions.insert(next, at: 0)
-                    return
-                }
-
-                self.currentEndCompetition = next
-                self.loadSummaries()
-            }
+    /// Closes the results sheet to make room for one competition's full standings. A recap
+    /// isn't finished yet, so its results stay unseen and it comes back afterwards.
+    func closeForStandings() {
+        guard isPresentingResults else { return }
+        if isRecap {
+            closeSheet()
         } else {
-            currentEndCompetition = next
-            loadSummaries()
+            dismissCurrent()
+        }
+    }
+
+    private func closeSheet() {
+        isWaitingForDismissal = true
+        shouldShowConfetti = false
+        isPresentingResults = false
+    }
+
+    /// Call from the results sheet's `onDismiss`, after requesting any follow-on sheet, so
+    /// remaining results wait for that sheet instead of competing with it.
+    func resultsSheetDidDismiss() {
+        isWaitingForDismissal = false
+        // Cleared only now so the sheet keeps its content while it animates out.
+        currentEndCompetition = nil
+        recapCompetitions = []
+        olderResultsCount = 0
+        dailySummaries = []
+        presentResultsIfNeeded()
+    }
+
+    private func markSeen(_ competitions: [CompetitionOverview]) {
+        for competition in competitions {
+            userDefaults.set(true, forKey: seenKey(for: competition.competitionId))
         }
     }
 
@@ -155,12 +259,98 @@ class CompetitionEndAlertViewModel: ObservableObject {
         Task { @MainActor in
             do {
                 let details = try await manager.getUserCompetitionDetails(competitionId: competition.competitionId, userId: userId)
-                self.dailySummaries = details.dailySummaries.sorted { $0.date > $1.date }
+                // The user may have moved on to another podium while this was loading.
+                if self.currentEndCompetition?.competitionId == competition.competitionId {
+                    self.dailySummaries = details.dailySummaries.sorted { $0.date > $1.date }
+                }
             } catch {
                 Logger.traceError(message: "Failed to load daily summaries for ended competition", error: error)
             }
             self.isLoadingSummaries = false
         }
+    }
+
+    // MARK: - Recap list presentation model
+
+    /// One competition in the recap list.
+    struct RecapRow: Identifiable {
+        let competition: CompetitionOverview
+        let placement: Int?
+        /// "1st", or nil when the user isn't in the results.
+        let ordinal: String?
+        /// "You won · ended Dec 20" / "3rd of 8 · ended Dec 18"
+        let detail: String
+        /// The whole result as one sentence for VoiceOver.
+        let accessibilityLabel: String
+
+        var id: UUID { competition.competitionId }
+        var won: Bool { placement == 1 }
+    }
+
+    var recapRows: [RecapRow] {
+        recapCompetitions.map { competition in
+            let ended = "ended \(MedalPalette.shortMonthDay(competition.endDate))"
+            guard let placement = userPosition(in: competition) else {
+                return RecapRow(competition: competition,
+                                placement: nil,
+                                ordinal: nil,
+                                detail: ended.prefix(1).uppercased() + ended.dropFirst(),
+                                accessibilityLabel: "\(competition.competitionName), \(ended).")
+            }
+
+            let ordinal = CompetitionOverviewViewModel.ordinal(placement)
+            let place = "\(ordinal) of \(competition.currentResults.count)"
+            var spoken = "\(competition.competitionName). You finished \(place)"
+            if let total = competition.currentResults.sorted()[placement - 1].totalPoints {
+                spoken += " with \(ScoringValueFormatter.format(total, unit: competition.scoringUnit))"
+            }
+            return RecapRow(competition: competition,
+                            placement: placement,
+                            ordinal: ordinal,
+                            detail: "\(placement == 1 ? "You won" : place) · \(ended)",
+                            accessibilityLabel: "\(spoken), \(ended).")
+        }
+    }
+
+    var recapHasWin: Bool {
+        recapCompetitions.contains { userPosition(in: $0) == 1 }
+    }
+
+    /// "3 competitions finished."
+    var recapHeadline: String {
+        "\(recapCompetitions.count + olderResultsCount) competitions finished."
+    }
+
+    /// Italic accent under the recap headline, about the best thing that happened.
+    var recapAccent: String {
+        let positions = recapCompetitions.compactMap { competition in
+            userPosition(in: competition).map { (place: $0, total: competition.currentResults.count) }
+        }
+        let wins = positions.filter { $0.place == 1 }.count
+        if wins > 0 { return "You won \(Self.spelledOut(wins))." }
+
+        let podiums = positions.filter { $0.place <= 3 && $0.place < $0.total }.count
+        if podiums > 0 {
+            let count = Self.spelledOut(podiums)
+            return "\(count.prefix(1).uppercased() + count.dropFirst()) podium finish\(podiums == 1 ? "" : "es")."
+        }
+        return "Every day counts."
+    }
+
+    /// Points to the results that were too old to list, or nil when there are none.
+    var olderResultsNote: String? {
+        switch olderResultsCount {
+        case 0: return nil
+        case 1: return "1 older result is in Completed on your home screen."
+        default: return "\(olderResultsCount) older results are in Completed on your home screen."
+        }
+    }
+
+    private static func spelledOut(_ number: Int) -> String {
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "en_US")
+        formatter.numberStyle = .spellOut
+        return formatter.string(from: NSNumber(value: number)) ?? "\(number)"
     }
 
     // MARK: - Computed properties for the end view
@@ -229,7 +419,7 @@ class CompetitionEndAlertViewModel: ObservableObject {
     var headlineAccent: String {
         switch endOutcome {
         case .won:  return "You won."
-        case .mid:  return "Strong showing."
+        case .mid:  return isUserOnPodium ? "On the podium." : "Strong showing."
         case .last: return "Every day counts."
         }
     }
@@ -240,10 +430,29 @@ class CompetitionEndAlertViewModel: ObservableObject {
         case .won:
             return "First place is yours. Nobody closed more."
         case .mid:
-            return "Right in the hunt — a couple of big days from the podium."
+            return midPackSubline
         case .last:
             return "You logged \(competitionDayCount) days and never quit. That's the whole point."
         }
+    }
+
+    /// How close the user came to the next step up: the winner for 2nd place, the podium for
+    /// everyone below it.
+    private var midPackSubline: String {
+        guard let competition = currentEndCompetition, let placement = userPlacement else {
+            return "The final results are in."
+        }
+        if placement == 3 { return "You earned that spot." }
+
+        let sorted = competition.currentResults.sorted()
+        let target = sorted[placement == 2 ? 0 : 2]
+        guard let targetTotal = target.totalPoints,
+              let userTotal = sorted[placement - 1].totalPoints,
+              targetTotal > userTotal else {
+            return placement == 2 ? "Neck and neck for first." : "Right in the hunt."
+        }
+        let gap = ScoringValueFormatter.format(targetTotal - userTotal, unit: competition.scoringUnit)
+        return placement == 2 ? "\(gap) behind \(target.firstName)." : "\(gap) from the podium."
     }
 
     /// Whole calendar days the competition spanned (inclusive), floored at 1. Derived from the
@@ -394,13 +603,15 @@ class CompetitionEndAlertViewModel: ObservableObject {
         return idx + 1
     }
 
-    private func markNotificationsSeen(for competitionId: UUID) {
+    private func markNotificationsSeen(for competitionIds: [UUID]) {
         guard let manager = competitionManager else { return }
         Task.detached {
-            do {
-                try await manager.markCompetitionNotificationsSeen(competitionId: competitionId)
-            } catch {
-                Logger.traceWarning(message: "Failed to mark competition notifications seen: \(error)")
+            for competitionId in competitionIds {
+                do {
+                    try await manager.markCompetitionNotificationsSeen(competitionId: competitionId)
+                } catch {
+                    Logger.traceWarning(message: "Failed to mark competition notifications seen: \(error)")
+                }
             }
         }
     }
@@ -419,7 +630,7 @@ class CompetitionEndAlertViewModel: ObservableObject {
 
     // MARK: - Back-compat (so existing call sites that read alertTitle/alertMessage compile)
 
-    var currentAlertCompetition: CompetitionOverview? { currentEndCompetition }
+    var currentAlertCompetition: CompetitionOverview? { isPresentingResults ? currentEndCompetition : nil }
     var alertTitle: String {
         guard let competition = currentEndCompetition else { return "" }
         return "\(competition.competitionName) has ended!"

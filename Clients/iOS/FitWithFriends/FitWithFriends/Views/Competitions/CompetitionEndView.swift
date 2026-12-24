@@ -2,18 +2,23 @@
 //  CompetitionEndView.swift
 //  FitWithFriends
 //
-//  The "Competition Done" results sheet (design Direction B — "Podium"). Shown as a
-//  bottom sheet over the home feed the moment a competition ends (or when the user
-//  taps a finished competition). It names the competition that finished, celebrates a
-//  win with a brand-gradient header + confetti, visualizes the top-3 podium, and
-//  highlights the user's "You finished Nth of N" row. The same layout adapts to all
-//  three outcomes — loud on a win, paper-calm and gracious on a mid/last finish.
+//  The results sheet shown over the home feed when competitions have ended since the user
+//  last looked. However many ended, there is one sheet:
+//
+//  - Several: a recap list with every result (wins first). Tapping one opens its podium
+//    inside the same sheet, with a way back to the list.
+//  - One: straight to its podium (design Direction B). It names the competition, celebrates
+//    a win with a brand-gradient header + confetti, visualizes the top 3, and highlights the
+//    user's "You finished Nth of N" row.
+//
+//  "Done" (or dragging the sheet down) marks everything in it as seen.
 //
 //  Tapping "Share" renders a standalone result card (CompetitionShareCardView) to an
 //  image via ImageRenderer and offers it — plus a hype sentence and the App Store link —
 //  through the system share sheet.
 //
 
+import Accessibility
 import ConfettiSwiftUI
 import SwiftUI
 
@@ -27,48 +32,173 @@ struct CompetitionEndView: View {
     /// Detail screen (which renders the full leaderboard) after this sheet dismisses.
     var onViewStandings: (CompetitionOverview) -> Void = { _ in }
 
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var showingShare = false
     @State private var shareItems: [Any] = []
     @State private var confettiTrigger = 0
+    /// The last podium opened from the recap, so going back returns to the same place in the list.
+    @State private var lastOpenedId: UUID?
 
-    private var won: Bool { viewModel.endOutcome == .won }
+    private var isShowingRecapList: Bool {
+        viewModel.isRecap && viewModel.currentEndCompetition == nil
+    }
+
+    /// Whether the header celebrates a win: any win for the recap, this one for a podium.
+    private var won: Bool {
+        isShowingRecapList ? viewModel.recapHasWin : viewModel.endOutcome == .won
+    }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                headerCap
-                bodyRegion
-                    .padding(.top, -12)
+        VStack(spacing: 0) {
+            // Two separate scroll views, so a podium always opens at its top.
+            if isShowingRecapList {
+                recapList
+            } else {
+                podium
             }
+            doneBar
         }
-        .scrollBounceBehavior(.basedOnSize)
         .background(Color("Surface"))
-        .presentationDetents([.height(580), .large])
+        // At accessibility text sizes the short sheet leaves almost no room to read.
+        .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.height(640), .large])
         .presentationDragIndicator(.hidden)
         .presentationCornerRadius(30)
+        .onChange(of: viewModel.currentEndCompetition?.competitionId) {
+            // The content was swapped in place, so point VoiceOver at the new screen.
+            AccessibilityNotification.ScreenChanged().post()
+        }
+        .accessibilityAction(.escape) {
+            if viewModel.isRecap && !isShowingRecapList {
+                viewModel.returnToRecap()
+            } else {
+                viewModel.dismissCurrent()
+            }
+        }
         .sheet(isPresented: $showingShare) {
             ShareSheet(activityItems: shareItems)
         }
     }
 
-    private func dismissSheet() {
-        viewModel.dismissCurrent()
-        dismiss()
+    // MARK: - Recap list
+
+    private var recapList: some View {
+        let rows = viewModel.recapRows
+        return ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: 0) {
+                    headerCap {
+                        eyebrow
+                        headline(viewModel.recapHeadline, accent: viewModel.recapAccent)
+                    }
+                    VStack(spacing: 0) {
+                        ForEach(rows) { row in
+                            CompetitionRecapRowView(row: row) {
+                                lastOpenedId = row.id
+                                viewModel.showPodium(for: row.competition)
+                            }
+                            .id(row.id)
+
+                            if row.id != rows.last?.id || viewModel.olderResultsNote != nil {
+                                Rectangle()
+                                    .fill(Color("Border"))
+                                    .frame(height: 1)
+                            }
+                        }
+
+                        if let note = viewModel.olderResultsNote {
+                            Text(note)
+                                .fwfScaledFont(size: 13)
+                                .foregroundStyle(Color("InkSoft"))
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 22)
+                                .padding(.vertical, 14)
+                                .accessibilityIdentifier("competitionRecapOlderNote")
+                        }
+                    }
+                    .padding(.top, 6)
+                    .frame(maxWidth: .infinity)
+                    .background(bodyBackground)
+                    .clipShape(bodyShape)
+                    .padding(.top, -12)
+                }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .onAppear {
+                if let lastOpenedId {
+                    proxy.scrollTo(lastOpenedId, anchor: .center)
+                }
+            }
+        }
+    }
+
+    // MARK: - Podium
+
+    private var podium: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                headerCap {
+                    if viewModel.isRecap {
+                        backToRecapButton
+                    } else {
+                        eyebrow
+                    }
+                    headline(viewModel.currentEndCompetition?.competitionName ?? "",
+                             accent: viewModel.headlineAccent)
+                }
+                podiumBody
+                    .padding(.top, -12)
+            }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+    }
+
+    private var backToRecapButton: some View {
+        Button {
+            viewModel.returnToRecap()
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "chevron.left")
+                Text("All results")
+            }
+            .fwfScaledFont(size: 14, weight: .semibold)
+            .foregroundStyle(won ? Color.white : Color("Brand"))
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, -10)
+        .accessibilityIdentifier("competitionEndBackToRecap")
+    }
+
+    // MARK: - Done
+
+    private var doneBar: some View {
+        VStack(spacing: 0) {
+            Rectangle()
+                .fill(Color("Border"))
+                .frame(height: 1)
+            inkButton(title: "Done") {
+                viewModel.dismissCurrent()
+            }
+            .accessibilityIdentifier("competitionEndDismiss")
+            .padding(.horizontal, 22)
+            .padding(.vertical, 12)
+        }
+        .background(Color("Surface"))
     }
 
     // MARK: - Header cap
 
-    private var headerCap: some View {
+    private func headerCap<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             grabHandle
 
             VStack(alignment: .leading, spacing: 9) {
-                eyebrow
-                headline
+                content()
             }
             .padding(.top, 8)
         }
@@ -89,7 +219,9 @@ struct CompetitionEndView: View {
             }
         }
         .onAppear {
-            guard won, !reduceMotion else { return }
+            // Once per popup: not again for each podium opened from the recap, nor when the
+            // recap comes back after viewing full standings.
+            guard won, viewModel.shouldShowConfetti, !reduceMotion, confettiTrigger == 0 else { return }
             confettiTrigger += 1
         }
     }
@@ -110,9 +242,11 @@ struct CompetitionEndView: View {
     }
 
     private var grabHandle: some View {
-        // Tap or drag-down dismisses. We draw the handle ourselves (system indicator is
-        // hidden) so it can carry the win-mode white treatment from the design.
-        Button(action: dismissSheet) {
+        // We draw the handle ourselves (system indicator is hidden) so it can carry the
+        // win-mode white treatment from the design. Hidden from VoiceOver, which has Done.
+        Button {
+            viewModel.dismissCurrent()
+        } label: {
             Capsule()
                 .fill((won ? Color.white.opacity(0.6) : Color("InkFaint")).opacity(won ? 1 : 0.7))
                 .frame(width: 38, height: 5)
@@ -122,47 +256,56 @@ struct CompetitionEndView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("competitionEndDismiss")
-        .accessibilityLabel("Dismiss")
+        .accessibilityHidden(true)
     }
 
     private var eyebrow: some View {
         HStack(spacing: 7) {
             if won {
                 Image(systemName: "trophy.fill")
-                    .font(.system(size: 12, weight: .semibold))
+                    .fwfScaledFont(size: 12, weight: .semibold)
                     .foregroundStyle(.white)
+                    .accessibilityHidden(true)
             }
             Text("Final results")
-                .font(.system(size: 10.5, weight: .semibold))
                 .tracking(1.05)
                 .textCase(.uppercase)
+                .fwfScaledFont(size: 10.5, weight: .semibold)
                 .foregroundStyle(won ? Color.white.opacity(0.82) : Color("InkSoft"))
                 .accessibilityIdentifier("competitionEndScreen")
         }
     }
 
-    private var headline: some View {
-        let name = viewModel.currentEndCompetition?.competitionName ?? ""
+    private func headline(_ title: String, accent: String) -> some View {
         let primary = won ? Color.white : Color("Ink")
-        let accent = won ? Color.white.opacity(0.82) : Color("InkSoft")
+        let accentColor = won ? Color.white.opacity(0.82) : Color("InkSoft")
         return (
-            Text(name + "\n")
+            Text(title + "\n")
                 .foregroundColor(primary)
-            + Text(viewModel.headlineAccent)
+            + Text(accent)
                 .italic()
-                .foregroundColor(accent)
+                .foregroundColor(accentColor)
         )
-        .font(.system(size: 27, weight: .regular, design: .serif))
         .tracking(-0.54)
+        .fwfScaledFont(size: 27, design: .serif, relativeTo: .title)
         .lineSpacing(1)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("competitionEndHeadline")
     }
 
     // MARK: - Body region (white)
 
-    private var bodyRegion: some View {
+    private var bodyShape: UnevenRoundedRectangle {
+        UnevenRoundedRectangle(topLeadingRadius: 20, topTrailingRadius: 20, style: .continuous)
+    }
+
+    private var bodyBackground: some View {
+        bodyShape.fill(Color("Surface"))
+    }
+
+    private var podiumBody: some View {
         VStack(spacing: 18) {
             CompetitionPodiumView(entries: viewModel.podiumEntries,
                                   scoringUnit: viewModel.currentEndCompetition?.scoringUnit ?? .points)
@@ -177,10 +320,7 @@ struct CompetitionEndView: View {
         .padding(.horizontal, 22)
         .padding(.bottom, 24)
         .frame(maxWidth: .infinity)
-        .background(
-            UnevenRoundedRectangle(topLeadingRadius: 20, topTrailingRadius: 20, style: .continuous)
-                .fill(Color("Surface"))
-        )
+        .background(bodyBackground)
     }
 
     private var youFinishedTitle: String {
@@ -193,56 +333,70 @@ struct CompetitionEndView: View {
     private var actions: some View {
         VStack(spacing: 9) {
             // Rematch — restarts the same competition with the same people.
-            Button {
+            inkButton(title: "Rematch", icon: "arrow.clockwise") {
                 onRematch()
-                dismissSheet()
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 17, weight: .semibold))
-                    Text("Rematch")
-                        .font(.system(size: 16, weight: .semibold))
-                }
-                .foregroundStyle(Color("BgDeep"))
-                .frame(maxWidth: .infinity)
-                .frame(height: 52)
-                .background(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(Color("Ink"))
-                )
+                viewModel.dismissCurrent()
             }
-            .buttonStyle(.plain)
             .accessibilityIdentifier("competitionEndRematchButton")
 
-            HStack(spacing: 9) {
-                ghostButton(title: "Share", icon: "square.and.arrow.up", color: Color("Ink")) {
-                    presentShare()
-                }
-                .accessibilityIdentifier("competitionEndShareButton")
-
-                ghostButton(title: "Full standings", icon: "list.number", color: Color("Brand")) {
-                    if let competition = viewModel.currentEndCompetition {
-                        onViewStandings(competition)
-                    }
-                    dismissSheet()
-                }
-                .accessibilityIdentifier("competitionEndStandingsButton")
+            // Side by side when they fit, stacked at larger text sizes.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 9) { shareAndStandingsButtons }
+                VStack(spacing: 9) { shareAndStandingsButtons }
             }
         }
         .padding(.top, 4)
+    }
+
+    @ViewBuilder
+    private var shareAndStandingsButtons: some View {
+        ghostButton(title: "Share", icon: "square.and.arrow.up", color: Color("Ink")) {
+            presentShare()
+        }
+        .accessibilityIdentifier("competitionEndShareButton")
+
+        ghostButton(title: "Full standings", icon: "list.number", color: Color("Brand")) {
+            if let competition = viewModel.currentEndCompetition {
+                onViewStandings(competition)
+            }
+            viewModel.closeForStandings()
+        }
+        .accessibilityIdentifier("competitionEndStandingsButton")
+    }
+
+    private func inkButton(title: String, icon: String? = nil, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                if let icon {
+                    Image(systemName: icon)
+                        .fwfScaledFont(size: 17, weight: .semibold)
+                }
+                Text(title)
+                    .fwfScaledFont(size: 16, weight: .semibold)
+            }
+            .foregroundStyle(Color("BgDeep"))
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .background(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color("Ink"))
+            )
+        }
+        .buttonStyle(.plain)
     }
 
     private func ghostButton(title: String, icon: String, color: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 7) {
                 Image(systemName: icon)
-                    .font(.system(size: 14.5, weight: .semibold))
                 Text(title)
-                    .font(.system(size: 14.5, weight: .semibold))
+                    .lineLimit(1)
             }
+            .fwfScaledFont(size: 14.5, weight: .semibold)
             .foregroundStyle(color)
-            .frame(maxWidth: .infinity)
-            .frame(height: 48)
+            .padding(.vertical, 8)
+            .padding(.horizontal, 6)
+            .frame(maxWidth: .infinity, minHeight: 48)
             .background(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(Color("Surface"))
@@ -283,10 +437,71 @@ struct CompetitionEndView: View {
             score: viewModel.userScoreValue,
             unitTag: viewModel.unitTagText
         )
-        // Force light mode so the shared card reads consistently regardless of device appearance.
-        let renderer = ImageRenderer(content: card.environment(\.colorScheme, .light))
+        // Force light mode and the standard text size so the shared card reads consistently
+        // regardless of device settings (the card has a fixed size).
+        let renderer = ImageRenderer(content: card
+            .environment(\.colorScheme, .light)
+            .environment(\.dynamicTypeSize, .large))
         renderer.scale = max(displayScale, 3)
         return renderer.uiImage
+    }
+}
+
+// MARK: - Recap list row
+
+/// One competition in the recap list: placement medallion, name, and when it ended.
+struct CompetitionRecapRowView: View {
+    let row: CompetitionEndAlertViewModel.RecapRow
+    let onTap: () -> Void
+
+    @ScaledMetric(relativeTo: .body) private var medallionSize: CGFloat = 42
+
+    var body: some View {
+        let medal = MedalPalette.color(for: row.placement)
+        Button(action: onTap) {
+            HStack(spacing: 12) {
+                ZStack {
+                    Circle().fill(medal ?? Color("SurfaceAlt"))
+                    Text(row.ordinal ?? "—")
+                        .fwfScaledFont(size: 14, weight: .bold)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        // Dark on every medal color, in light and dark mode.
+                        .foregroundStyle(medal != nil ? Color.black.opacity(0.85) : Color("InkSoft"))
+                        .padding(4)
+                }
+                .frame(width: medallionSize, height: medallionSize)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(row.competition.competitionName)
+                        .fwfScaledFont(size: 17, design: .serif)
+                        .foregroundStyle(Color("Ink"))
+                    Text(row.detail)
+                        .fwfScaledFont(size: 13)
+                        .foregroundStyle(Color("InkSoft"))
+                }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+
+                Spacer(minLength: 8)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Color("InkFaint"))
+            }
+            .padding(.horizontal, 22)
+            .padding(.vertical, 12)
+            .background(row.won ? Color("Gold").opacity(0.12) : Color.clear)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(row.accessibilityLabel)
+        .accessibilityHint("Shows the podium")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { onTap() }
+        .accessibilityIdentifier("competitionRecapRow")
     }
 }
 
@@ -308,6 +523,10 @@ struct CompetitionPodiumView: View {
             }
         }
         .frame(maxWidth: .infinity)
+        // The columns have a fixed width; past this size names and scores would be cut off.
+        // The rows around the podium carry the user's result at any size.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .accessibilityElement(children: .contain)
     }
 
     private func column(_ entry: CompetitionEndAlertViewModel.PodiumEntry) -> some View {
@@ -320,14 +539,15 @@ struct CompetitionPodiumView: View {
                       ring: medal)
 
             Text(isYou ? "You" : entry.firstName)
-                .font(.system(size: 12, weight: isYou ? .bold : .semibold))
+                .fwfScaledFont(size: 12, weight: isYou ? .bold : .semibold)
                 .foregroundStyle(Color("Ink"))
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
                 .truncationMode(.tail)
                 .padding(.top, 7)
 
             Text(pointsText(entry.points))
-                .font(.system(size: 12.5, weight: .bold))
+                .fwfScaledFont(size: 12.5, weight: .bold)
                 .monospacedDigit()
                 .foregroundStyle(Color("Ink"))
                 .padding(.top, 1)
@@ -336,6 +556,17 @@ struct CompetitionPodiumView: View {
                 .padding(.top, 8)
         }
         .frame(width: 84)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spokenLabel(for: entry))
+        // Read 1st, 2nd, 3rd rather than in stage order.
+        .accessibilitySortPriority(Double(4 - entry.position))
+    }
+
+    private func spokenLabel(for entry: CompetitionEndAlertViewModel.PodiumEntry) -> String {
+        let place = "\(CompetitionOverviewViewModel.ordinal(entry.position)) place"
+        let name = entry.isCurrentUser ? "you" : entry.displayName
+        guard let points = entry.points else { return "\(place), \(name)" }
+        return "\(place), \(name), \(ScoringValueFormatter.format(points, unit: scoringUnit))"
     }
 
     @ViewBuilder
@@ -412,10 +643,10 @@ struct CompetitionResultSummaryRow: View {
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
-                    .font(.system(size: 14.5, weight: .bold))
+                    .fwfScaledFont(size: 14.5, weight: .bold)
                     .foregroundStyle(Color("Ink"))
                 Text(subline)
-                    .font(.system(size: 12))
+                    .fwfScaledFont(size: 12)
                     .foregroundStyle(Color("InkSoft"))
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -424,12 +655,12 @@ struct CompetitionResultSummaryRow: View {
 
             VStack(alignment: .trailing, spacing: 0) {
                 Text(score)
-                    .font(.system(size: 19, weight: .heavy))
+                    .fwfScaledFont(size: 19, weight: .heavy)
                     .monospacedDigit()
                     .foregroundStyle(Color("Brand"))
                 Text(unitTag)
-                    .font(.system(size: 9, weight: .semibold))
                     .tracking(0.9)
+                    .fwfScaledFont(size: 9, weight: .semibold)
                     .foregroundStyle(Color("InkMute"))
             }
         }
@@ -443,6 +674,8 @@ struct CompetitionResultSummaryRow: View {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(Color("Brand"), lineWidth: 1.5)
         )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title). \(subline) Your score: \(score) \(unitTag.lowercased()).")
     }
 }
 
