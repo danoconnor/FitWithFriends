@@ -36,8 +36,10 @@ struct CompetitionEndView: View {
     @Environment(\.displayScale) private var displayScale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    @State private var showingShare = false
-    @State private var shareItems: [Any] = []
+    /// Set to present the share sheet. The sheet is driven by its contents rather than a
+    /// separate flag: with a flag, SwiftUI could build the sheet before it saw the new items,
+    /// so the first tap on Share opened an empty sheet.
+    @State private var shareContent: ShareContent?
     @State private var confettiTrigger = 0
     /// The last podium opened from the recap, so going back returns to the same place in the list.
     @State private var lastOpenedId: UUID?
@@ -77,8 +79,8 @@ struct CompetitionEndView: View {
                 viewModel.dismissCurrent()
             }
         }
-        .sheet(isPresented: $showingShare) {
-            ShareSheet(activityItems: shareItems)
+        .sheet(item: $shareContent) { content in
+            ShareSheet(activityItems: content.items)
         }
     }
 
@@ -420,8 +422,12 @@ struct CompetitionEndView: View {
         if let url = URL(string: CompetitionEndAlertViewModel.appStoreURL) {
             items.append(url)
         }
-        shareItems = items
-        showingShare = true
+        shareContent = ShareContent(items: items)
+    }
+
+    private struct ShareContent: Identifiable {
+        let id = UUID()
+        let items: [Any]
     }
 
     private func renderShareCard() -> UIImage? {

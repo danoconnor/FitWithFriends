@@ -65,6 +65,25 @@ final class CompetitionEndedAlertTests: FWFUITestBase {
         takeScreenshot(name: "12_RematchCreateWizard")
     }
 
+    func testFirstTapOnShareHasSomethingToShare() throws {
+        let competitionId = try createTestCompetition(name: "Shared Competition")
+        try setCompetitionArchived(competitionId: competitionId, userPoints: 500)
+
+        launchApp(loggedIn: true)
+        XCTAssertTrue(endScreen.waitForExistence(timeout: 30))
+
+        let shareButton = app.buttons["competitionEndShareButton"]
+        XCTAssertTrue(shareButton.waitForExistence(timeout: 5))
+        shareButton.tap()
+
+        // The bug: the first tap opened a share sheet with no items, which offers no actions.
+        // Copy is offered whenever there is something to share.
+        let copyAction = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@", "Copy")).firstMatch
+        XCTAssertTrue(copyAction.waitForExistence(timeout: 15), "The first tap on Share opened an empty share sheet")
+        takeScreenshot(name: "15_ShareResults")
+    }
+
     func testSeveralEndedCompetitionsShareOneRecap() throws {
         for (name, points) in [("Step Showdown", 500), ("Ring Rumble", 300), ("Move Month", 200)] {
             let competitionId = try createTestCompetition(name: name)
