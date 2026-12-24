@@ -557,8 +557,9 @@ class CompetitionEndAlertViewModel: ObservableObject {
 
 // MARK: - One competition's result
 
-/// How an ended competition turned out for one user. Used by the results popup, and by Share on
-/// a finished competition's own page, so both describe and share a result the same way.
+/// How an ended competition turned out for one user. Used by the results popup, the home feed's
+/// "Completed" rows, a finished competition's own page and the shared card, so they all describe
+/// a result the same way.
 struct CompetitionResult {
     typealias Outcome = CompetitionEndAlertViewModel.EndOutcome
     typealias PodiumEntry = CompetitionEndAlertViewModel.PodiumEntry
@@ -566,10 +567,9 @@ struct CompetitionResult {
     let competition: CompetitionOverview
     let userId: String?
 
-    /// The server keeps accepting late activity for a while after a competition ends. Until it
-    /// archives the competition the standings can still change, so nothing shared before then
-    /// claims a final place. (The results popup only ever shows archived competitions.)
-    var isFinal: Bool { competition.competitionState == .archived }
+    /// Until the results are final, nothing here claims a final place or a win. (The results
+    /// popup only ever shows competitions whose results are final.)
+    var isFinal: Bool { competition.areResultsFinal }
 
     /// The user's 1-based placement, or `nil` when they aren't in the results.
     var placement: Int? { competition.finalPlacement(for: userId) }
@@ -583,6 +583,8 @@ struct CompetitionResult {
         if placement == 1 { return .won }
         return placement == memberCount ? .last : .mid
     }
+
+    var won: Bool { outcome == .won }
 
     private var ordinal: String? {
         placement.map { CompetitionOverviewViewModel.ordinal($0) }
@@ -675,6 +677,28 @@ struct CompetitionResult {
         case .meters:  return Locale.current.measurementSystem == .metric ? "KM" : "MI"
         }
     }
+
+    // MARK: Wording on the home feed and the competition's own page
+
+    /// "You won · Ended Dec 20" / "3rd of 8 · Ended Dec 20" / "1st of 8 so far · Ended Dec 20"
+    var rowSubtitle: String {
+        let ended = "Ended \(MedalPalette.shortMonthDay(competition.endDate))"
+        guard let ordinal else { return ended }
+        if won { return "You won · \(ended)" }
+        return "\(ordinal) of \(memberCount)\(isFinal ? "" : " so far") · \(ended)"
+    }
+
+    var resultTitle: String { isFinal ? "Your final result" : "Your result so far" }
+    var totalLabel: String { isFinal ? "Final total" : "Total so far" }
+    var firstPlaceLabel: String { isFinal ? "Winner" : "Leader" }
+    var standingsTitle: String { isFinal ? "Final standings" : "Standings so far" }
+
+    var rematchTitle: String {
+        guard isFinal else { return "Start a rematch" }
+        return won ? "Defend your title" : "Demand a rematch"
+    }
+
+    var shareTitle: String { won ? "Share your win" : "Share recap" }
 
     /// Hype-friend result sentence that accompanies the shared result card. Trophy emoji is
     /// earned only on a win, matching the rest of the design's voice.

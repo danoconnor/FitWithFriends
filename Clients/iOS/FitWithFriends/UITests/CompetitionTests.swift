@@ -107,13 +107,52 @@ final class CompetitionTests: FWFUITestBase {
 
         XCTAssertTrue(competitionDetailScreen.waitForExistence(timeout: 5))
 
-        // Completed detail shows the final-result card, recap grid, and final standings
-        // (instead of the live "Time left" standing card).
-        XCTAssertTrue(app.staticTexts["YOUR FINAL RESULT"].waitForExistence(timeout: 5))
+        // Completed detail shows the result card, recap grid, and standings (instead of the live
+        // "Time left" standing card). The server hasn't archived it, so the scores aren't final:
+        // the page mustn't name a winner yet.
+        XCTAssertTrue(app.staticTexts["YOUR RESULT SO FAR"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Your competition recap"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Final standings"].exists)
+        XCTAssertTrue(app.staticTexts["Standings so far"].exists)
+        XCTAssertTrue(app.staticTexts["LEADER"].exists)
+        for early in ["YOUR FINAL RESULT", "Final standings", "CHAMPION", "WINNER"] {
+            XCTAssertFalse(app.staticTexts[early].exists, "Shows \"\(early)\" before the scores are final")
+        }
 
         takeScreenshot(name: "11_CompletedCompetitionDetail")
+    }
+
+    func testCompletedDetailNamesChampionOnceFinal() throws {
+        let competitionId = try createTestCompetition(name: "Final Comp Test")
+        let otherIds = try seedCompetitionWithUsers(competitionId: competitionId)
+        try setCompetitionDates(competitionId: competitionId,
+                                start: Date(timeIntervalSinceNow: -14 * 24 * 60 * 60),
+                                end: Date(timeIntervalSinceNow: -2 * 24 * 60 * 60))
+        try setCompetitionArchived(competitionId: competitionId,
+                                   userPoints: 900,
+                                   additionalUserPoints: otherIds.enumerated().map { (userId: $1, points: 500 - $0 * 100) })
+
+        launchApp(loggedIn: true)
+
+        // Final results are announced first; close that popup to get to the home screen.
+        let endScreen = app.staticTexts["competitionEndScreen"]
+        XCTAssertTrue(endScreen.waitForExistence(timeout: 30))
+        app.buttons["competitionEndDismiss"].tap()
+        XCTAssertTrue(endScreen.waitForNonExistence(timeout: 5))
+
+        let drawer = app.buttons["competitionDrawer_Completed"]
+        XCTAssertTrue(drawer.waitForExistence(timeout: 15))
+        drawer.tap()
+
+        let row = app.staticTexts["Final Comp Test"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+
+        XCTAssertTrue(competitionDetailScreen.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["YOUR FINAL RESULT"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["CHAMPION"].exists)
+        XCTAssertTrue(app.staticTexts["Final standings"].exists)
+
+        takeScreenshot(name: "18_CompletedCompetitionDetailFinal")
     }
 
     func testRematchFromCompletedDetailOpensCreateWizard() throws {

@@ -1291,3 +1291,69 @@ final class CompetitionDetailShareTests: XCTestCase {
         XCTAssertEqual(mockCompetitionManager.getCompetitionAdminDetailCallCount, 0)
     }
 }
+
+// MARK: - Wording before and after the results are final
+
+final class CompetitionResultWordingTests: XCTestCase {
+    private func makeResult(state: CompetitionState, userPlace: Int) -> CompetitionResult {
+        let results = (1...4).map { place in
+            UserCompetitionPoints(userId: place == userPlace ? "test_user" : "other_\(place)",
+                                  firstName: "User", lastName: "\(place)",
+                                  total: Double(500 - place * 100), today: 0)
+        }
+        let competition = CompetitionOverview(name: "Step Showdown",
+                                              start: Date(timeIntervalSinceNow: -86400 * 9),
+                                              end: Date(timeIntervalSinceNow: -86400 * 2),
+                                              currentResults: results,
+                                              competitionState: state)
+        return CompetitionResult(competition: competition, userId: "test_user")
+    }
+
+    func test_final_firstPlaceIsAWin() {
+        let result = makeResult(state: .archived, userPlace: 1)
+
+        XCTAssertTrue(result.won)
+        XCTAssertTrue(result.rowSubtitle.hasPrefix("You won · Ended "), result.rowSubtitle)
+        XCTAssertEqual(result.resultTitle, "Your final result")
+        XCTAssertEqual(result.totalLabel, "Final total")
+        XCTAssertEqual(result.standingsTitle, "Final standings")
+        XCTAssertEqual(result.rematchTitle, "Defend your title")
+        XCTAssertEqual(result.shareTitle, "Share your win")
+    }
+
+    func test_final_otherPlacesNameAWinner() {
+        let result = makeResult(state: .archived, userPlace: 2)
+
+        XCTAssertFalse(result.won)
+        XCTAssertTrue(result.rowSubtitle.hasPrefix("2nd of 4 · Ended "), result.rowSubtitle)
+        XCTAssertEqual(result.firstPlaceLabel, "Winner")
+        XCTAssertEqual(result.rematchTitle, "Demand a rematch")
+        XCTAssertEqual(result.shareTitle, "Share recap")
+    }
+
+    /// Covers both the gap before the server notices a competition ended, and the day it then
+    /// spends waiting for late activity.
+    func test_notFinal_nobodyHasWonYet() {
+        for state in [CompetitionState.notStartedOrActive, .processingResults] {
+            for (place, ordinal) in [(1, "1st"), (2, "2nd")] {
+                let result = makeResult(state: state, userPlace: place)
+
+                XCTAssertFalse(result.won)
+                XCTAssertTrue(result.rowSubtitle.hasPrefix("\(ordinal) of 4 so far · Ended "), result.rowSubtitle)
+                XCTAssertEqual(result.resultTitle, "Your result so far")
+                XCTAssertEqual(result.totalLabel, "Total so far")
+                XCTAssertEqual(result.firstPlaceLabel, "Leader")
+                XCTAssertEqual(result.standingsTitle, "Standings so far")
+                XCTAssertEqual(result.rematchTitle, "Start a rematch")
+                XCTAssertEqual(result.shareTitle, "Share recap")
+                XCTAssertEqual(result.subline, "The final scores are still coming in.")
+            }
+        }
+    }
+
+    func test_rowSubtitle_withoutPlacement_onlySaysWhenItEnded() {
+        let competition = makeResult(state: .archived, userPlace: 1).competition
+        let result = CompetitionResult(competition: competition, userId: "someone_else")
+        XCTAssertTrue(result.rowSubtitle.hasPrefix("Ended "), result.rowSubtitle)
+    }
+}

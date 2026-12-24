@@ -75,7 +75,8 @@ struct CompetitionDetailView: View {
 
                             CompetitionRecapGrid(scoringRules: competitionOverview.scoringRules,
                                                  scoringUnit: competitionOverview.scoringUnit,
-                                                 stats: recapViewModel.stats)
+                                                 stats: recapViewModel.stats,
+                                                 totalLabel: result.totalLabel)
                                 .padding(.horizontal, 16)
                         } else {
                             CompetitionStandingCard(competitionOverview: competitionOverview,
@@ -87,7 +88,7 @@ struct CompetitionDetailView: View {
                         VStack(spacing: 10) {
                             if isCompleted {
                                 HStack {
-                                    Text("Final standings")
+                                    Text(result.standingsTitle)
                                         .font(.system(size: 17, weight: .semibold))
                                         .foregroundStyle(Color("Ink"))
                                     Spacer()
@@ -155,19 +156,13 @@ struct CompetitionDetailView: View {
 
     // MARK: - Completed CTA stack
 
-    private var didWin: Bool {
-        competitionOverview.finalPlacement(for: loggedInUserId) == 1
-    }
-
-    /// A win isn't certain until the server archives the results, and the shared card won't
-    /// claim one before then.
-    private var shareTitle: String {
-        didWin && competitionOverview.competitionState == .archived ? "Share your win" : "Share recap"
+    private var result: CompetitionResult {
+        CompetitionResult(competition: competitionOverview, userId: loggedInUserId)
     }
 
     private var completedCtaStack: some View {
         VStack(spacing: 10) {
-            FWFPrimaryButton(didWin ? "Defend your title" : "Demand a rematch", icon: "trophy") {
+            FWFPrimaryButton(result.rematchTitle, icon: "trophy") {
                 // Signal the parent to open the create wizard from this sheet's onDismiss,
                 // then dismiss. Opening it here races the dismissal animation and SwiftUI
                 // silently drops the presentation. Mirrors CompetitionEndView.
@@ -176,7 +171,7 @@ struct CompetitionDetailView: View {
             }
             .accessibilityIdentifier("competitionDetailRematchButton")
 
-            FWFSecondaryButton(shareTitle, icon: "square.and.arrow.up") {
+            FWFSecondaryButton(result.shareTitle, icon: "square.and.arrow.up") {
                 shareCompetition()
             }
             .accessibilityIdentifier("competitionDetailShareButton")
@@ -622,10 +617,11 @@ struct MiniPodium: View {
     }
 }
 
-// MARK: - Final result card (completed competition)
+// MARK: - Result card (completed competition)
 
 /// Replaces the live `CompetitionStandingCard` once a competition has ended.
-/// Shows the user's final placement, the winner / champion treatment, and a podium.
+/// Shows the user's placement, who came first, and a podium. The winner / champion treatment
+/// waits until the results are final.
 struct CompetitionResultCard: View {
     let competitionOverview: CompetitionOverview
     let loggedInUserId: String?
@@ -634,11 +630,13 @@ struct CompetitionResultCard: View {
         competitionOverview.currentResults.sorted()
     }
 
-    private var placement: Int? {
-        competitionOverview.finalPlacement(for: loggedInUserId)
+    private var result: CompetitionResult {
+        CompetitionResult(competition: competitionOverview, userId: loggedInUserId)
     }
 
-    private var won: Bool { placement == 1 }
+    private var placement: Int? { result.placement }
+
+    private var won: Bool { result.won }
 
     private var medalColor: Color? {
         MedalPalette.color(for: placement)
@@ -646,13 +644,13 @@ struct CompetitionResultCard: View {
 
     private var participantCount: Int { sortedResults.count }
 
-    private var finalTotalText: String? {
+    private var totalText: String? {
         guard let row = sortedResults.first(where: { $0.userId == loggedInUserId }),
               let total = row.totalPoints else { return nil }
         return ScoringValueFormatter.format(total, unit: competitionOverview.scoringUnit)
     }
 
-    private var winner: UserCompetitionPoints? {
+    private var firstPlace: UserCompetitionPoints? {
         sortedResults.first
     }
 
@@ -668,7 +666,7 @@ struct CompetitionResultCard: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Your final result")
+                    Text(result.resultTitle)
                         .font(.system(size: 10.5, weight: .semibold))
                         .tracking(1.0)
                         .textCase(.uppercase)
@@ -685,10 +683,17 @@ struct CompetitionResultCard: View {
                             .foregroundStyle(Color("InkMute"))
                     }
 
-                    if let finalTotalText {
-                        Text("Final total **\(finalTotalText)**")
+                    if let totalText {
+                        Text("\(result.totalLabel) **\(totalText)**")
                             .font(.system(size: 13))
                             .foregroundStyle(Color("InkSoft"))
+                    }
+
+                    if !result.isFinal {
+                        Text(result.subline)
+                            .font(.system(size: 13))
+                            .foregroundStyle(Color("InkSoft"))
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
 
@@ -702,15 +707,15 @@ struct CompetitionResultCard: View {
                             .tracking(0.9)
                             .foregroundStyle(Color("Gold"))
                     }
-                } else if let winner {
+                } else if let firstPlace {
                     VStack(alignment: .trailing, spacing: 6) {
-                        Text("WINNER")
+                        Text(result.firstPlaceLabel.uppercased())
                             .font(.system(size: 10.5, weight: .semibold))
                             .tracking(1.0)
                             .foregroundStyle(Color("InkMute"))
                         HStack(spacing: 7) {
-                            FWFAvatar(name: winner.displayName, size: 28, ring: Color("Gold"))
-                            Text(winner.firstName)
+                            FWFAvatar(name: firstPlace.displayName, size: 28, ring: Color("Gold"))
+                            Text(firstPlace.userId == loggedInUserId ? "You" : firstPlace.firstName)
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(Color("Ink"))
                         }
@@ -839,6 +844,7 @@ struct CompetitionRecapGrid: View {
     let scoringRules: ScoringRules
     let scoringUnit: ScoringUnit
     let stats: CompetitionRecapStats?
+    var totalLabel = "Final total"
 
     private struct Cell: Identifiable {
         let id = UUID()
@@ -864,7 +870,7 @@ struct CompetitionRecapGrid: View {
                 Cell(icon: "arrow.up", color: Color("Exercise"),
                      label: "Best day", value: bestDay),
                 Cell(icon: "trophy", color: Color("Sun"),
-                     label: "Final total", value: finalTotal),
+                     label: totalLabel, value: finalTotal),
             ]
         case .workouts, .daily:
             return [
@@ -875,7 +881,7 @@ struct CompetitionRecapGrid: View {
                 Cell(icon: "arrow.up", color: Color("Exercise"),
                      label: "Best day", value: bestDay),
                 Cell(icon: "trophy", color: Color("Sun"),
-                     label: "Final total", value: finalTotal),
+                     label: totalLabel, value: finalTotal),
             ]
         }
     }
@@ -1486,7 +1492,7 @@ struct CompetitionDetailView_Previews: PreviewProvider {
         )
     }
 
-    private static func completedOverview(userTotal: Double, rules: ScoringRules = .default) -> CompetitionOverview {
+    private static func completedOverview(userTotal: Double, isFinal: Bool = true, rules: ScoringRules = .default) -> CompetitionOverview {
         let results = [
             UserCompetitionPoints(userId: "u1", firstName: "Alice", lastName: "Chen",  total: 480, today: 0),
             UserCompetitionPoints(userId: "u2", firstName: "You",   lastName: "",      total: userTotal, today: 0),
@@ -1497,6 +1503,7 @@ struct CompetitionDetailView_Previews: PreviewProvider {
             start: Date().addingTimeInterval(-.xtDays(14)),
             end: Date().addingTimeInterval(-.xtDays(1)),
             currentResults: results,
+            competitionState: isFinal ? .archived : .processingResults,
             scoringRules: rules
         )
     }
@@ -1516,6 +1523,13 @@ struct CompetitionDetailView_Previews: PreviewProvider {
                 objectGraph: MockObjectGraph()
             )
             .previewDisplayName("Completed · Won")
+
+            CompetitionDetailView(
+                competitionOverview: completedOverview(userTotal: 520, isFinal: false),
+                homepageSheetViewModel: HomepageSheetViewModel(appProtocolHandler: MockAppProtocolHandler(), healthKitManager: MockHealthKitManager()),
+                objectGraph: MockObjectGraph()
+            )
+            .previewDisplayName("Completed · Leading, not final yet")
 
             CompetitionDetailView(
                 competitionOverview: completedOverview(userTotal: 365),
