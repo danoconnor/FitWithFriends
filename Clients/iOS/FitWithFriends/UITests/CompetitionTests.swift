@@ -110,11 +110,12 @@ final class CompetitionTests: FWFUITestBase {
         // Completed detail shows the result card, recap grid, and standings (instead of the live
         // "Time left" standing card). The server hasn't archived it, so the scores aren't final:
         // the page mustn't name a winner yet.
-        XCTAssertTrue(app.staticTexts["YOUR RESULT SO FAR"].waitForExistence(timeout: 5))
+        // (The card's title shows in capitals, but tests and VoiceOver get its original text.)
+        XCTAssertTrue(app.staticTexts["Your result so far"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Your competition recap"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Standings so far"].exists)
         XCTAssertTrue(app.staticTexts["LEADER"].exists)
-        for early in ["YOUR FINAL RESULT", "Final standings", "CHAMPION", "WINNER"] {
+        for early in ["Your final result", "Final standings", "CHAMPION", "WINNER"] {
             XCTAssertFalse(app.staticTexts[early].exists, "Shows \"\(early)\" before the scores are final")
         }
 
@@ -148,7 +149,7 @@ final class CompetitionTests: FWFUITestBase {
         row.tap()
 
         XCTAssertTrue(competitionDetailScreen.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["YOUR FINAL RESULT"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Your final result"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["CHAMPION"].exists)
         XCTAssertTrue(app.staticTexts["Final standings"].exists)
 
