@@ -204,7 +204,7 @@ struct SettingsView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 LinearGradient(
-                    colors: [Color("Brand"), Color("BrandHi")],
+                    colors: [Color("BrandDeep"), Color("BrandDeepHi")],
                     startPoint: .topLeading, endPoint: .bottomTrailing
                 )
             )

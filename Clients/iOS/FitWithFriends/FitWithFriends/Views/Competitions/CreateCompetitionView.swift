@@ -315,7 +315,7 @@ struct CreateScoringStep: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            LinearGradient(colors: [Color("Brand"), Color("BrandHi")],
+            LinearGradient(colors: [Color("BrandDeep"), Color("BrandDeepHi")],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
         )
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -858,7 +858,7 @@ struct CreateInviteStep: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            LinearGradient(colors: [Color("Brand"), Color("BrandHi")],
+            LinearGradient(colors: [Color("BrandDeep"), Color("BrandDeepHi")],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
         )
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))

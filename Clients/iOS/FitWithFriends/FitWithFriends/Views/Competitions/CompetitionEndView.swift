@@ -229,7 +229,7 @@ struct CompetitionEndView: View {
     @ViewBuilder
     private var headerBackground: some View {
         if won {
-            LinearGradient(colors: [Color("BrandHi"), Color("Brand")],
+            LinearGradient(colors: [Color("BrandDeepHi"), Color("BrandDeep")],
                            startPoint: .topLeading,
                            endPoint: .bottomTrailing)
         } else {
@@ -585,7 +585,7 @@ struct CompetitionPodiumView: View {
 
         ZStack {
             if highlighted {
-                shape.fill(LinearGradient(colors: [Color("Brand"), Color("BrandHi")],
+                shape.fill(LinearGradient(colors: [Color("BrandDeep"), Color("BrandDeepHi")],
                                           startPoint: .top, endPoint: .bottom))
             } else if entry.position == 1 {
                 // color-mix(gold 26%, surface-alt)
@@ -753,7 +753,7 @@ struct CompetitionShareCardView: View {
     @ViewBuilder
     private var headerBackground: some View {
         if won {
-            LinearGradient(colors: [Color("BrandHi"), Color("Brand")],
+            LinearGradient(colors: [Color("BrandDeepHi"), Color("BrandDeep")],
                            startPoint: .topLeading,
                            endPoint: .bottomTrailing)
         } else {

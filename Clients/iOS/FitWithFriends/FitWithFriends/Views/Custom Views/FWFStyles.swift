@@ -8,6 +8,10 @@
 //  Reads colors from the `Resources/Colors.xcassets` palette (Bg, Ink,
 //  Brand, Move, Exercise, Stand, Sun, etc.) — never hard-code colors here.
 //
+//  Brand and BrandHi turn pale in dark mode, for text and icons on dark surfaces. Behind
+//  white text or icons use BrandDeep / BrandDeepHi (gradients) or BrandFill (solid buttons
+//  and icon tiles), which stay deep in both modes.
+//
 
 import SwiftUI
 
