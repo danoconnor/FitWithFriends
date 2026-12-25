@@ -8,6 +8,10 @@
 //  Reads colors from the `Resources/Colors.xcassets` palette (Bg, Ink,
 //  Brand, Move, Exercise, Stand, Sun, etc.) — never hard-code colors here.
 //
+//  Brand and BrandHi turn pale in dark mode, for text and icons on dark surfaces. Behind
+//  white text or icons use BrandDeep / BrandDeepHi (gradients) or BrandFill (solid buttons
+//  and icon tiles), which stay deep in both modes.
+//
 
 import SwiftUI
 
@@ -44,6 +48,35 @@ struct FWFCardModifier: ViewModifier {
 extension View {
     func fwfCard(padding: CGFloat = 16, cornerRadius: CGFloat = 22) -> some View {
         modifier(FWFCardModifier(padding: padding, cornerRadius: cornerRadius))
+    }
+}
+
+// MARK: - Scaled Font
+
+/// A system font at an exact design size that still follows the user's text size setting
+/// (a plain `.system(size:)` font ignores it).
+struct FWFScaledFontModifier: ViewModifier {
+    @ScaledMetric private var size: CGFloat
+    private let weight: Font.Weight
+    private let design: Font.Design
+
+    init(size: CGFloat, weight: Font.Weight, design: Font.Design, relativeTo textStyle: Font.TextStyle) {
+        _size = ScaledMetric(wrappedValue: size, relativeTo: textStyle)
+        self.weight = weight
+        self.design = design
+    }
+
+    func body(content: Content) -> some View {
+        content.font(.system(size: size, weight: weight, design: design))
+    }
+}
+
+extension View {
+    func fwfScaledFont(size: CGFloat,
+                       weight: Font.Weight = .regular,
+                       design: Font.Design = .default,
+                       relativeTo textStyle: Font.TextStyle = .body) -> some View {
+        modifier(FWFScaledFontModifier(size: size, weight: weight, design: design, relativeTo: textStyle))
     }
 }
 

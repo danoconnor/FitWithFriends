@@ -41,3 +41,45 @@ final class ColorHexInitializerTests: XCTestCase {
         XCTAssertEqual(Color(hex: "ZZ").description, black.description)
     }
 }
+
+/// Brand colors used behind white text or icons (`BrandDeep`, `BrandDeepHi`, `BrandFill`).
+/// `Brand` and `BrandHi` turn pale in dark mode, which washes white text out.
+final class BrandFillColorTests: XCTestCase {
+    private func resolved(_ name: String, _ style: UIUserInterfaceStyle) throws -> UIColor {
+        let traits = UITraitCollection(userInterfaceStyle: style)
+        let color = try XCTUnwrap(UIColor(named: name, in: .main, compatibleWith: traits), "Missing color \(name)")
+        return color.resolvedColor(with: traits)
+    }
+
+    private func components(_ color: UIColor) -> [CGFloat] {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        color.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        return [red, green, blue, alpha]
+    }
+
+    /// WCAG contrast ratio between white and `color`.
+    private func contrastWithWhite(_ color: UIColor) -> CGFloat {
+        func linear(_ value: CGFloat) -> CGFloat {
+            value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+        }
+        let rgb = components(color)
+        let luminance = 0.2126 * linear(rgb[0]) + 0.7152 * linear(rgb[1]) + 0.0722 * linear(rgb[2])
+        return 1.05 / (luminance + 0.05)
+    }
+
+    func test_whiteTextIsReadable_inLightAndDarkMode() throws {
+        for name in ["BrandDeep", "BrandDeepHi", "BrandFill"] {
+            for style in [UIUserInterfaceStyle.light, .dark] {
+                let contrast = contrastWithWhite(try resolved(name, style))
+                XCTAssertGreaterThanOrEqual(contrast, 4.5, "\(name) in \(style == .dark ? "dark" : "light") mode")
+            }
+        }
+    }
+
+    func test_lightModeMatchesBrandColors() throws {
+        for (fill, brand) in [("BrandDeep", "Brand"), ("BrandDeepHi", "BrandHi"), ("BrandFill", "Brand")] {
+            XCTAssertEqual(components(try resolved(fill, .light)), components(try resolved(brand, .light)),
+                           "\(fill) must look like \(brand) in light mode")
+        }
+    }
+}

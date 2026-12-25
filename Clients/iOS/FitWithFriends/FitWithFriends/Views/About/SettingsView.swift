@@ -192,9 +192,9 @@ struct SettingsView: View {
                     Image(systemName: "chevron.right").font(.caption)
                 }
                 .font(.system(size: 13, weight: .semibold))
-                // BgDeep inverts with the gradient brand→brandHi pill below, in
-                // both modes — near-white in light, near-black in dark.
-                .foregroundStyle(Color("BgDeep"))
+                // Ink on a Bg pill flips with the mode: dark on cream in light mode,
+                // cream on near-black in dark mode.
+                .foregroundStyle(Color("Ink"))
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
                 .background(Capsule().fill(Color("Bg")))
@@ -204,7 +204,7 @@ struct SettingsView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 LinearGradient(
-                    colors: [Color("Brand"), Color("BrandHi")],
+                    colors: [Color("BrandDeep"), Color("BrandDeepHi")],
                     startPoint: .topLeading, endPoint: .bottomTrailing
                 )
             )

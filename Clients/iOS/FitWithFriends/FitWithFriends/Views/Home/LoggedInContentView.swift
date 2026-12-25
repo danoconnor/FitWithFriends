@@ -215,7 +215,7 @@ struct LoggedInContentView: View {
         }
         .sheet(
             isPresented: Binding(
-                get: { competitionEndAlertViewModel.currentEndCompetition != nil },
+                get: { competitionEndAlertViewModel.isPresentingResults },
                 set: { if !$0 { competitionEndAlertViewModel.dismissCurrent() } }
             ),
             onDismiss: {
@@ -230,6 +230,10 @@ struct LoggedInContentView: View {
                                                        state: true,
                                                        contextData: competition)
                 }
+
+                // After any follow-on sheet is requested, so a recap that's coming back
+                // waits for it to close.
+                competitionEndAlertViewModel.resultsSheetDidDismiss()
             }
         ) {
             CompetitionEndView(

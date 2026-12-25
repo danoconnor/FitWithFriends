@@ -102,6 +102,9 @@ energy delivered through typography and numbers rather than gradients or noise.
 - **Medals:** gold `#d9a33a`, silver `#a8aeb8`, bronze `#b27042` for ranks 1–3.
 - **Full dark mode** is first-class with hand-tuned variants (brand shifts to a
   lighter periwinkle `#7c97ff`; rings get brighter). See `colors_and_type.css`.
+- **Behind white text or icons**, use `--brand-deep` → `--brand-deep-hi` for
+  gradients and `--brand-fill` for solid buttons and icon tiles. They stay deep in
+  dark mode, where the periwinkle would wash white text out.
 
 ### Type
 - **Two families.** Body/UI is the Apple **system sans (SF Pro)**. Display

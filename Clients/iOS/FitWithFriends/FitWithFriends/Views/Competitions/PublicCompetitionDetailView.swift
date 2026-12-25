@@ -90,7 +90,9 @@ struct PublicCompetitionDetailView: View {
 
         VStack(spacing: 10) {
             HStack {
-                Text(overview.bucket == .completed ? "Final standings" : "Leaderboard")
+                Text(overview.bucket == .completed
+                     ? CompetitionResult(competition: overview, userId: loggedInUserId).standingsTitle
+                     : "Leaderboard")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(Color("Ink"))
                 Spacer()

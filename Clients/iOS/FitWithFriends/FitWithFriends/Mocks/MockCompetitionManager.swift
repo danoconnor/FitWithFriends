@@ -137,10 +137,13 @@ public class MockCompetitionManager: ICompetitionManager {
         return description
     }
 
+    public var return_competitionAdminDetail: CompetitionAdminDetails?
     public var getCompetitionAdminDetailCallCount = 0
     public func getCompetitionAdminDetail(for competitionId: UUID) async throws -> CompetitionAdminDetails {
         getCompetitionAdminDetailCallCount += 1
-        // Mock implementation
+        if let return_competitionAdminDetail {
+            return return_competitionAdminDetail
+        }
         throw NSError(domain: "Mock", code: 0, userInfo: nil)
     }
 

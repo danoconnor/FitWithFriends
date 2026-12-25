@@ -41,6 +41,19 @@ jobs:
             exit 1
           fi
 
+      - name: Verify the Watch app has the same version as the iPhone app
+        run: |
+          app="$RUNNER_TEMP/FitWithFriends-pr.xcarchive/Products/Applications/Fit with Friends.app"
+          for key in CFBundleShortVersionString CFBundleVersion; do
+            phone=$(plutil -extract "$key" raw "$app/Info.plist")
+            watch=$(plutil -extract "$key" raw "$app/Watch/FitWithFriends Watch App.app/Info.plist")
+            echo "$key: iPhone $phone, Watch $watch"
+            if [ -z "$watch" ] || [ "$phone" != "$watch" ]; then
+              echo "error: $key differs between the iPhone and Watch apps"
+              exit 1
+            fi
+          done
+
   ios-tests:
     name: iOS build and test
     runs-on: macos-26
