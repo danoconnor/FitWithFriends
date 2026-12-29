@@ -27,14 +27,6 @@ ON CONFLICT (user_id, date) DO UPDATE SET
     flights_climbed = GREATEST(activity_summaries.flights_climbed, EXCLUDED.flights_climbed);
 
 /*
-    @name InsertWorkouts
-    @param workouts -> ((userId!, startDate!, caloriesBurned!, workoutType!, duration!, distance, unit)...)
-*/
-INSERT INTO workouts(user_id, start_date, calories_burned, workout_type, duration, distance, unit)
-VALUES :workouts!
-ON CONFLICT (user_id, start_date, workout_type) DO NOTHING;
-
-/*
     @name GetWorkoutsForUsersInDateRange
     @param userIds -> (...)
 */

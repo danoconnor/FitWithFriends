@@ -146,7 +146,7 @@ describe('getBotDayPlan / getBotActivityAt', () => {
         for (const id of botIds) {
             for (const date of week) {
                 const { completedWorkouts } = getBotActivityAt(getBotDayPlan(id, date), 24);
-                // workouts table allows one row per user, date and type
+                // All of a bot's workouts share a start time, so the type has to tell them apart
                 expect(new Set(completedWorkouts.map(w => w.workoutType)).size).toBe(completedWorkouts.length);
                 for (const workout of completedWorkouts) {
                     workoutCount++;
@@ -154,7 +154,8 @@ describe('getBotDayPlan / getBotActivityAt', () => {
                     expect(workout.durationSecs).toBeLessThanOrEqual(181 * 60);
                     expect(workout.caloriesBurned).toBeGreaterThan(0);
                     if (workout.distanceMiles !== null) {
-                        expect(Number.isInteger(workout.distanceMiles)).toBe(true);
+                        // The exact distance, like real uploads, and the same one that daily totals use
+                        expect(workout.distanceMiles * 1609.344).toBeCloseTo(workout.distanceMeters, 6);
                         expect(workout.distanceMiles).toBeLessThan(60);
                     }
                 }

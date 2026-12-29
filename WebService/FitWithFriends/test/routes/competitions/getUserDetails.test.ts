@@ -474,8 +474,6 @@ test('Get user details: workouts rule aggregates per-day and respects activityTy
     await TestSQL.addUserToCompetition({ competitionId, userId: convertUserIdToBuffer(testUserId) });
 
     // Two different activity types on the same day → should sum in the per-day bucket.
-    // (workouts.start_date is a DATE column with PK (user, start_date, type), so multi-workout-
-    // per-day aggregation is exercised via different activity types.)
     await TestSQL.insertWorkout({
         userId: convertUserIdToBuffer(testUserId),
         startDate: now,

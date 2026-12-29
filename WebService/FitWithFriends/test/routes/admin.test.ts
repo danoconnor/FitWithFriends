@@ -933,6 +933,19 @@ describe('performDailyTasks - seedBotActivityData', () => {
         }
     });
 
+    test('running again does not add the same workouts twice', async () => {
+        const botIds = await createBots(15, 'WorkoutRepeat');
+        const getWorkouts = async () => (await Promise.all(botIds.map(botId =>
+            TestSQL.getWorkoutsForUser({ userId: convertUserIdToBuffer(botId) })))).flat();
+
+        await RequestUtilities.makeAdminPostRequest('admin/performDailyTasks', { currentDate: lateEveningEastern });
+        const first = await getWorkouts();
+        expect(first.length).toBeGreaterThan(0);
+        const response = await RequestUtilities.makeAdminPostRequest('admin/performDailyTasks', { currentDate: lateEveningEastern });
+        expect(response.data.errors).toHaveLength(0);
+        expect(await getWorkouts()).toEqual(first);
+    });
+
     test('running again in the same hour does not add more activity', async () => {
         const [botId] = await createBots(1, 'Repeat');
 

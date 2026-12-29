@@ -156,9 +156,11 @@ CREATE TABLE public.workouts (
     start_date date NOT NULL,
     workout_type smallint NOT NULL,
     duration integer NOT NULL,
-    distance integer,
+    distance double precision,
     unit smallint,
     calories_burned integer NOT NULL,
+    start_time timestamp with time zone,
+    workout_id bigint GENERATED ALWAYS AS IDENTITY,
     CONSTRAINT workouts_distance_unit_check CHECK ((distance IS NULL) = (unit IS NULL or unit = 0))
 );
 
@@ -234,7 +236,7 @@ ALTER TABLE ONLY public.users
 --
 
 ALTER TABLE ONLY public.workouts
-    ADD CONSTRAINT workouts_pkey PRIMARY KEY (user_id, start_date, workout_type);
+    ADD CONSTRAINT workouts_pkey PRIMARY KEY (workout_id);
 
 
 --
@@ -356,6 +358,12 @@ ALTER TABLE ONLY public.activity_summaries
 -- activity_summaries: queries filter by user_id first then date range, but the PK is (date, user_id).
 -- This index matches the actual query pattern used in competition standings calculations.
 CREATE INDEX idx_activity_summaries_user_date ON public.activity_summaries USING btree (user_id, date);
+
+-- workouts: the same workout sent twice is only saved once.
+CREATE UNIQUE INDEX workouts_user_start_time_type_key ON public.workouts USING btree (user_id, start_time, workout_type);
+
+-- workouts: standings read by user_id and then date range.
+CREATE INDEX idx_workouts_user_date ON public.workouts USING btree (user_id, start_date);
 
 -- users: GetUserByOriginalTransactionId does a full table scan without this index.
 -- Called on every App Store subscription notification.
