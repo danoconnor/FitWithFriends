@@ -552,21 +552,24 @@ final class HealthKitManagerTests: XCTestCase {
         }
     }
 
-    /// Goes through a real HKWorkout, so that a change in how HealthKit reports totals gets noticed
+    /// Goes through real HKWorkouts. HealthKit ignores the total given to a HIIT workout, so HIIT distance
+    /// can only come from attached samples, which need a Health store. The tests above cover those.
     func test_workoutDistance_fromHealthKitWorkout() {
         let end = Date()
         let start = end.addingTimeInterval(-30 * 60)
 
-        let withDistance = WorkoutSampleDTO(workout: HKWorkout(activityType: .highIntensityIntervalTraining,
-                                                               start: start,
-                                                               end: end,
-                                                               duration: 30 * 60,
-                                                               totalEnergyBurned: nil,
-                                                               totalDistance: miles(2),
-                                                               metadata: nil))
-        XCTAssertEqual(withDistance.activityType, .highIntensityIntervalTraining)
-        XCTAssertEqual(withDistance.distance ?? 0, 2, accuracy: 0.0001)
-        XCTAssertEqual(withDistance.unit, .mile)
+        for activityType in [HKWorkoutActivityType.running, .cycling] {
+            let sample = WorkoutSampleDTO(workout: HKWorkout(activityType: activityType,
+                                                             start: start,
+                                                             end: end,
+                                                             duration: 30 * 60,
+                                                             totalEnergyBurned: nil,
+                                                             totalDistance: miles(2),
+                                                             metadata: nil))
+            XCTAssertEqual(sample.activityType, activityType)
+            XCTAssertEqual(sample.distance ?? 0, 2, accuracy: 0.0001, "Activity type \(activityType.rawValue)")
+            XCTAssertEqual(sample.unit, .mile, "Activity type \(activityType.rawValue)")
+        }
 
         let withoutDistance = WorkoutSampleDTO(workout: HKWorkout(activityType: .highIntensityIntervalTraining,
                                                                   start: start,

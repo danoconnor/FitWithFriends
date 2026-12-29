@@ -45,8 +45,8 @@ public struct WorkoutSampleDTO {
 
     /// The distance to report for a workout of any type, in miles.
     ///
-    /// The workout's own total wins. Some workouts (e.g. HIIT from other apps) have no total and only
-    /// have distance samples attached, so then we add those up. The two are never added together,
+    /// The workout's own total wins. HealthKit gives no total for some types (e.g. HIIT), so then we
+    /// add up the distance samples attached to the workout. The two are never added together,
     /// because the total already includes the samples.
     ///
     /// Stair workouts without a distance report flights climbed. Any other workout without
