@@ -1,7 +1,8 @@
 'use strict';
 import { handleError } from "../utilities/errorHelpers";
 import * as ActivityDataQueries from "../sql/activityData.queries";
-import { DatabaseConnectionPool } from "../utilities/database";
+import { saveWorkouts } from "../utilities/workoutStorage";
+import { WorkoutToSave } from "../utilities/workoutMatching";
 import * as express from "express";
 import { convertUserIdToBuffer } from "../utilities/userHelpers";
 const router = express.Router();
@@ -122,15 +123,7 @@ router.post('/workouts', function (req, res) {
     const userId: string = res.locals.oauth.token.user.id;
     const userIdBuffer = convertUserIdToBuffer(userId);
 
-    var workoutsToInsert: {
-        userId: Buffer,
-        startDate: Date,
-        caloriesBurned: number,
-        workoutType: number,
-        duration: number,
-        distance: number | null,
-        unit: number | null
-      }[] = [];
+    const workoutsToSave: WorkoutToSave[] = [];
 
     for (const workout of workouts) {
         const startDateStr: string = workout['startDate'];
@@ -139,7 +132,8 @@ router.post('/workouts', function (req, res) {
         const workoutType: number = workout['appleActivityTypeRawValue'];
         // Duration is in seconds
         const durationSecs: number = Math.round(workout['duration']);
-        const distance: number | null = workout['distance'] === undefined ? null : Math.round(workout['distance']);
+        // Kept exact: rounding here would turn a 0.4 mile walk into nothing
+        const distance: number | null = workout['distance'] === undefined ? null : Number(workout['distance']);
         const unit: number | null = workout['unit'] === undefined ? null : workout['unit'];
 
         if (!startDateStr || workoutType == undefined || Number.isNaN(workoutType) || Number.isNaN(durationSecs) || Number.isNaN(caloriesBurned)) {
@@ -149,6 +143,11 @@ router.post('/workouts', function (req, res) {
 
         if (unit !== null && Number.isNaN(unit)) {
             handleError(null, 400, 'Invalid unit', res);
+            return;
+        }
+
+        if (distance !== null && (!Number.isFinite(distance) || distance < 0)) {
+            handleError(null, 400, 'Invalid distance', res);
             return;
         }
 
@@ -163,8 +162,7 @@ router.post('/workouts', function (req, res) {
             return;
         }
 
-        workoutsToInsert.push({
-            userId: userIdBuffer,
+        workoutsToSave.push({
             startDate,
             caloriesBurned,
             workoutType,
@@ -174,8 +172,8 @@ router.post('/workouts', function (req, res) {
         });
     }
 
-    ActivityDataQueries.insertWorkouts({ workouts: workoutsToInsert })
-        .then(_result => {
+    saveWorkouts(userIdBuffer, workoutsToSave)
+        .then(() => {
             res.sendStatus(200);
         })
         .catch(error => {
