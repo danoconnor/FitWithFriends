@@ -596,12 +596,13 @@ async function seedBotActivityData(now: Date): Promise<string> {
         });
 
         // Workouts only show up once they're finished, like a real watch sync.
-        // Anchored at midday UTC so start_date stays on the Eastern date. Bots do at most one
-        // workout of each type per day, so a fixed start time still tells their workouts apart.
+        // Bots do at most one workout of each type per day, so a fixed start time (around midday
+        // Eastern) still tells their workouts apart.
         workoutsByBot.push({
             userId,
             workouts: snapshot.completedWorkouts.map(workout => ({
                 startDate: new Date(`${dateStr}T16:00:00.000Z`),
+                day: dateStr,
                 caloriesBurned: workout.caloriesBurned,
                 workoutType: workout.workoutType,
                 duration: workout.durationSecs,

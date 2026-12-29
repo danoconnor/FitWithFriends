@@ -656,6 +656,52 @@ test('Get competition overview: uploaded workouts score their exact distance, ev
     expect(details.data.dailySummaries[0].value).toBeCloseTo((3.4 + 2.6 + 0.4) * 1609.344, 3);
 });
 
+test('Get competition overview: workouts count on the local day, on the first and last day and today', async () => {
+    const accessToken = await AuthUtilities.getAccessTokenForUser(testUserId);
+    const createWorkoutCompetition = async (startDate: string, endDate: string) => {
+        const competitionId = crypto.randomUUID();
+        await TestSQL.createCompetition({
+            competitionId,
+            adminUserId: convertUserIdToBuffer(testUserId),
+            displayName: 'Local Day Comp',
+            startDate,
+            endDate,
+            accessToken: 'local',
+            ianaTimezone: 'America/New_York',
+            scoringRules: { kind: 'workouts', metric: 'duration' },
+        });
+        competitionsToCleanup.push(competitionId);
+        await TestSQL.addUserToCompetition({ competitionId, userId: convertUserIdToBuffer(testUserId) });
+        return competitionId;
+    };
+    const getResult = async (competitionId: string) => {
+        const response = await RequestUtilities.makeGetRequest(`competitions/${competitionId}/overview?timezone=America/New_York`, accessToken);
+        return response.data.currentResults.find((r: any) => r.userId === testUserId);
+    };
+
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+    const workout = (startDate: string, minutes: number) => (
+        { startDate, duration: minutes * 60, caloriesBurned: 100, appleActivityTypeRawValue: 37, distance: 1, unit: 1 });
+    const upload = await RequestUtilities.makePostRequest('activityData/workouts', { values: [
+        workout('2021-02-28T20:00:00.000-0500', 1),     // the evening before it starts: doesn't count
+        workout('2021-03-01T00:10:00.000-0500', 2),     // just after midnight on the first day
+        workout('2021-03-07T20:00:00.000-0500', 4),     // the last evening
+        workout('2021-03-08T00:10:00.000-0500', 8),     // just after midnight when it's over: doesn't count
+        workout(`${today}T21:00:00.000-0500`, 16),
+    ] }, accessToken);
+    expect(upload.status).toBe(200);
+
+    const pastCompetition = await createWorkoutCompetition('2021-03-01', '2021-03-07');
+    expect(await getResult(pastCompetition)).toMatchObject({ activityPoints: 6, pointsToday: 0 });
+    const details = await RequestUtilities.makeGetRequest(
+        `competitions/${pastCompetition}/userDetails/${testUserId}?timezone=America/New_York`, accessToken);
+    expect(details.data.dailySummaries.map((d: any) => [d.date.slice(0, 10), d.value]))
+        .toEqual([['2021-03-01', 2], ['2021-03-07', 4]]);
+
+    // An evening workout shows up in today's points and counts when today is the last day
+    expect(await getResult(await createWorkoutCompetition(today, today))).toMatchObject({ activityPoints: 16, pointsToday: 16 });
+});
+
 test('Get competition overview: daily steps rule reads step_count column', async () => {
     const competitionId = crypto.randomUUID();
     const start = new Date(now.getTime() - 1000 * 60 * 60 * 24 * 3);
