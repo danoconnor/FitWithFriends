@@ -22,27 +22,55 @@ public struct WorkoutSampleDTO {
         duration = round(workout.duration)
         activityType = workout.workoutActivityType
 
+        let recorded = WorkoutSampleDTO.recordedDistance(
+            activityType: workout.workoutActivityType,
+            totalDistance: workout.totalDistance,
+            sumForType: { workout.statistics(for: $0)?.sumQuantity() })
+        distance = recorded.distance
+        unit = recorded.unit
+    }
+
+    /// Every kind of distance that Health can attach to a workout
+    public static let distanceTypes: [HKQuantityTypeIdentifier] = [
+        .distanceWalkingRunning,
+        .distanceCycling,
+        .distanceSwimming,
+        .distanceWheelchair,
+        .distanceDownhillSnowSports,
+        .distanceCrossCountrySkiing,
+        .distancePaddleSports,
+        .distanceRowing,
+        .distanceSkatingSports
+    ]
+
+    /// The distance to report for a workout of any type, in miles.
+    ///
+    /// The workout's own total wins. Some workouts (e.g. HIIT from other apps) have no total and only
+    /// have distance samples attached, so then we add those up. The two are never added together,
+    /// because the total already includes the samples.
+    ///
+    /// Stair workouts without a distance report flights climbed. Any other workout without
+    /// a distance reports none.
+    public static func recordedDistance(activityType: HKWorkoutActivityType,
+                                        totalDistance: HKQuantity?,
+                                        sumForType: (HKQuantityType) -> HKQuantity?) -> (distance: Double?, unit: Unit) {
+        let totalMiles = totalDistance?.doubleValue(for: .mile()) ?? 0
+        if totalMiles > 0 {
+            return (totalMiles, .mile)
+        }
+
+        let sampleMiles = distanceTypes.reduce(0.0) { miles, type in
+            miles + (sumForType(HKQuantityType(type))?.doubleValue(for: .mile()) ?? 0)
+        }
+        if sampleMiles > 0 {
+            return (sampleMiles, .mile)
+        }
+
         switch activityType {
-        case .crossCountrySkiing,
-             .cycling,
-             .elliptical,
-             .hiking,
-             .paddleSports,
-             .rowing,
-             .running,
-             .swimming,
-             .walking,
-             .swimBikeRun:
-            distance = workout.totalDistance?.doubleValue(for: .mile()) ?? 0
-            unit = .mile
-        case .stairs,
-             .stairClimbing:
-            // For stair workouts, we measure distance in terms of stairs climbed instead of distance
-            distance = workout.statistics(for: HKQuantityType(.flightsClimbed))?.sumQuantity()?.doubleValue(for: .count()) ?? 0
-            unit = .count
+        case .stairs, .stairClimbing:
+            return (sumForType(HKQuantityType(.flightsClimbed))?.doubleValue(for: .count()) ?? 0, .count)
         default:
-            distance = nil
-            unit = .none
+            return (nil, .none)
         }
     }
 
