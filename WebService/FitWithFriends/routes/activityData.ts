@@ -2,7 +2,7 @@
 import { handleError } from "../utilities/errorHelpers";
 import * as ActivityDataQueries from "../sql/activityData.queries";
 import { saveWorkouts } from "../utilities/workoutStorage";
-import { WorkoutToSave } from "../utilities/workoutMatching";
+import { getLocalDay, WorkoutToSave } from "../utilities/workoutMatching";
 import * as express from "express";
 import { convertUserIdToBuffer } from "../utilities/userHelpers";
 const router = express.Router();
@@ -164,6 +164,7 @@ router.post('/workouts', function (req, res) {
 
         workoutsToSave.push({
             startDate,
+            day: getLocalDay(startDateStr, startDate),
             caloriesBurned,
             workoutType,
             duration: durationSecs,

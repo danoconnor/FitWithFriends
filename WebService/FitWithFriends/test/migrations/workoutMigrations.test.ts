@@ -37,7 +37,7 @@ const rows = async () => (await pool.query(
      FROM workouts ORDER BY start_date, start_time NULLS FIRST, workout_type`)).rows;
 
 function run(start: string, caloriesBurned: number, duration: number, distance: number): WorkoutToSave {
-    return { startDate: new Date(start), caloriesBurned, workoutType: 37, duration, distance, unit: 1 };
+    return { startDate: new Date(start), day: start.slice(0, 10), caloriesBurned, workoutType: 37, duration, distance, unit: 1 };
 }
 
 beforeAll(async () => {

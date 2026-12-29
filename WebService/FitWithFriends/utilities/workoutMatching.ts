@@ -9,6 +9,8 @@
 
 export interface WorkoutToSave {
     startDate: Date;
+    /** The day it counts toward, as YYYY-MM-DD: the date where the person was (see getLocalDay) */
+    day: string;
     caloriesBurned: number;
     workoutType: number;
     /** Seconds */
@@ -18,7 +20,10 @@ export interface WorkoutToSave {
 }
 
 export interface SavedWorkout {
-    /** The start_date column as YYYY-MM-DD */
+    /**
+     * The start_date column as YYYY-MM-DD. Rows saved before the switch to local days hold the
+     * server's day instead, which is the next day for an evening in the Americas.
+     */
     day: string;
     /** null for workouts saved before we stored start times */
     startTime: Date | null;
@@ -38,10 +43,23 @@ export interface WorkoutChanges {
 const OVERLAP_TOLERANCE_MS = 1000;
 
 /**
- * The calendar day a workout counts toward, in the server's time zone. This is the same day
- * node-postgres produces when a Date is written to a DATE column.
+ * The calendar day a workout counts toward: the date on the person's own clock when it started.
+ *
+ * The app sends start times in the phone's time zone, e.g. "2026-12-29T19:30:00.000-0500", so
+ * the offset in the text says which day it was there. A Date alone has lost that. Text without
+ * an offset doesn't say where the person was, so it gets the UTC day.
  */
-export function getWorkoutDay(startDate: Date): string {
+export function getLocalDay(startDateText: string, startDate: Date): string {
+    const offset = /T.*([+-])(\d{2}):?(\d{2})$/.exec(startDateText);
+    const offsetMinutes = offset ? (offset[1] === '-' ? -1 : 1) * (Number(offset[2]) * 60 + Number(offset[3])) : 0;
+    return new Date(startDate.getTime() + offsetMinutes * 60 * 1000).toISOString().split('T')[0];
+}
+
+/**
+ * The calendar day in the server's time zone. Every workout saved without a start time was filed
+ * under this day, so it's how those rows are found again. New workouts use getLocalDay.
+ */
+export function getServerDay(startDate: Date): string {
     const pad = (value: number, length: number) => String(value).padStart(length, '0');
     return `${pad(startDate.getFullYear(), 4)}-${pad(startDate.getMonth() + 1, 2)}-${pad(startDate.getDate(), 2)}`;
 }
@@ -84,7 +102,7 @@ export function planWorkoutChanges(saved: SavedWorkout[], incoming: WorkoutToSav
         const alreadyCounted = counted.some(c =>
             c.workoutType === workout.workoutType && c.startTime.getTime() === workout.startDate.getTime());
         const match = alreadyCounted ? -1 : withoutStartTime.findIndex(s =>
-            s.day === getWorkoutDay(workout.startDate)
+            s.day === getServerDay(workout.startDate)
             && s.workoutType === workout.workoutType
             && s.duration === workout.duration
             && s.caloriesBurned === workout.caloriesBurned);

@@ -691,6 +691,51 @@ describe('Exact distances and several workouts a day', () => {
         compareWorkoutResultToExpected(workouts[0], stairs);
     });
 
+    // The test server runs in UTC, like the live one, where it's already March 2 at 7 PM Eastern
+    describe('day a workout counts toward', () => {
+        const eveningRun = { ...morningRun, startDate: '2021-03-01T19:30:00.000-0500' };
+
+        // pg returns a DATE as midnight in this process's time zone
+        const savedDays = async () => (await savedWorkouts()).map(w => w.start_date.toLocaleDateString('en-CA'));
+
+        test.each([
+            ['evening in New York', '2021-03-01T19:30:00.000-0500'],
+            ['late evening in Honolulu', '2021-03-01T23:30:00.000-1000'],
+            ['early morning in Berlin', '2021-03-01T00:30:00.000+0100'],
+            ['morning in Tokyo', '2021-03-01T07:00:00.000+0900'],
+        ])('is the local day: %s', async (_name, startDate) => {
+            expect((await upload([{ ...morningRun, startDate }])).status).toBe(200);
+            expect(await savedDays()).toEqual(['2021-03-01']);
+            expect((await savedWorkouts())[0].start_time.toISOString()).toBe(new Date(startDate).toISOString());
+        });
+
+        test('an evening workout saved before the change, without a start time, is not added again', async () => {
+            await TestSQL.insertWorkout({
+                userId: convertUserIdToBuffer(testUserId), startDate: '2021-03-02',
+                caloriesBurned: 320, workoutType: 37, duration: 1800, distance: 3, unit: 1
+            });
+
+            for (let i = 0; i < 2; i++) {
+                expect((await upload([eveningRun])).status).toBe(200);
+                expect((await savedWorkouts()).map(w => w.distance)).toEqual([eveningRun.distance]);
+                expect(await savedDays()).toEqual(['2021-03-02']);
+            }
+        });
+
+        test('a workout already saved under another day is not added again', async () => {
+            // Without an offset this is filed under the UTC day, like the server did before
+            expect((await upload([{ ...eveningRun, startDate: '2021-03-02T00:30:00.000Z' }])).status).toBe(200);
+            expect(await savedDays()).toEqual(['2021-03-02']);
+
+            // Sent again from New York, and after flying to Tokyo
+            expect((await upload([eveningRun])).status).toBe(200);
+            expect((await upload([{ ...eveningRun, startDate: '2021-03-02T09:30:00.000+0900' }])).status).toBe(200);
+            // The same run recorded by another app
+            expect((await upload([{ ...eveningRun, startDate: '2021-03-01T19:30:20.000-0500', duration: 1770 }])).status).toBe(200);
+            expect(await savedDays()).toEqual(['2021-03-02']);
+        });
+    });
+
     test('rejects a distance that is not a positive number', async () => {
         for (const distance of ['far', -1]) {
             const response = await upload([{ ...morningRun, distance }]);
