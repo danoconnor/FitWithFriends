@@ -46,7 +46,7 @@ class WatchCompetitionDetailViewModel {
 
         if competition.hasCompetitionEnded {
             if let pos = positionString {
-                return "Final · \(pos)"
+                return competition.areResultsFinal ? "Final · \(pos)" : "\(pos) so far"
             }
             return "Ended"
         }

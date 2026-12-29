@@ -52,6 +52,13 @@ public class CompetitionOverview: IdentifiableBase, Codable, Comparable {
         return competitionState == .processingResults
     }
 
+    /// The server keeps accepting late activity for about a day after a competition ends, then
+    /// archives it. Until then the standings can still change, so nothing should name a winner
+    /// or call them final.
+    var areResultsFinal: Bool {
+        return competitionState == .archived
+    }
+
     var hasCompetitionStarted: Bool {
         return Date() > startDate
     }

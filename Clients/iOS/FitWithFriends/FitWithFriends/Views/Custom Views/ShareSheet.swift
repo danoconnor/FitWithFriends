@@ -33,3 +33,11 @@ struct ShareSheet: UIViewControllerRepresentable {
 
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }
+
+/// What a share sheet offers. Present it with `.sheet(item:)` rather than a separate "is
+/// showing" flag: with a flag, SwiftUI could build the sheet before it saw the new items, so
+/// the first tap on Share opened an empty sheet.
+struct ShareContent: Identifiable {
+    let id = UUID()
+    let items: [Any]
+}

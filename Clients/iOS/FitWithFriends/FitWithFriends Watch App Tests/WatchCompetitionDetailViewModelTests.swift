@@ -96,19 +96,28 @@ final class WatchCompetitionDetailViewModelTests: XCTestCase {
         XCTAssertTrue(viewModel.userPositionDescription.hasPrefix("Starts "))
     }
 
-    func test_userPositionDescription_ended_withUser_showsFinal() {
-        let competition = CompetitionOverview(
+    private func makeEndedCompetition(state: CompetitionState) -> CompetitionOverview {
+        CompetitionOverview(
             start: Date().addingTimeInterval(-86_400 * 10),
             end: Date().addingTimeInterval(-86_400),
             currentResults: [
                 UserCompetitionPoints(userId: "other", firstName: "O", lastName: "X", total: 400, today: 0),
                 UserCompetitionPoints(userId: "me", firstName: "Me", lastName: "X", total: 100, today: 0)
-            ]
+            ],
+            competitionState: state
         )
-        let viewModel = WatchCompetitionDetailViewModel(competition: competition, currentUserId: "me")
-        let description = viewModel.userPositionDescription
-        XCTAssertTrue(description.contains("Final"))
-        XCTAssertTrue(description.contains("2nd"))
+    }
+
+    func test_userPositionDescription_resultsFinal_showsFinal() {
+        let viewModel = WatchCompetitionDetailViewModel(competition: makeEndedCompetition(state: .archived), currentUserId: "me")
+        XCTAssertEqual(viewModel.userPositionDescription, "Final · 2nd")
+    }
+
+    func test_userPositionDescription_endedButNotFinal_doesNotSayFinal() {
+        for state in [CompetitionState.notStartedOrActive, .processingResults] {
+            let viewModel = WatchCompetitionDetailViewModel(competition: makeEndedCompetition(state: state), currentUserId: "me")
+            XCTAssertEqual(viewModel.userPositionDescription, "2nd so far")
+        }
     }
 
     func test_userPositionDescription_ended_withoutUser_showsEnded() {

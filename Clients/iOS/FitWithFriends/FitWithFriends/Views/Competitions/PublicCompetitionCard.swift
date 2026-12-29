@@ -87,7 +87,7 @@ struct PublicCompetitionCard: View {
                         .padding(.vertical, 10)
                         .background(
                             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(Color("Brand"))
+                                .fill(Color("BrandFill"))
                         )
                 }
                 .buttonStyle(.plain)
@@ -100,7 +100,7 @@ struct PublicCompetitionCard: View {
                         .padding(.vertical, 10)
                         .background(
                             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(Color("Brand"))
+                                .fill(Color("BrandFill"))
                         )
                 }
                 .buttonStyle(.plain)

@@ -73,7 +73,7 @@ struct WelcomeView: View {
         HStack(spacing: 10) {
             ZStack {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Color("Brand"))
+                    .fill(Color("BrandFill"))
                 Image(systemName: "figure.run")
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(.white)

@@ -95,3 +95,44 @@ test('Invalid token still renders an editorial fallback page', async () => {
     // Anonymous version still leads with the editorial "you've been invited" headline
     expect(response.data).toContain("You've been invited");
 });
+
+// ── Links shared from the iOS app ────────────────────────────────────────────
+// The app builds invite links with camelCase params (competitionId, competitionToken).
+// Express 5 re-parses req.query on every access, so lowercasing has to happen in the
+// query parser; these tests fail if the page only accepts lowercase names again.
+
+test('Invite link with the camelCase params the iOS app shares renders the page', async () => {
+    const response = await RequestUtilities.makeGetRequestWithUserAgent(
+        'joinCompetition?competitionToken=tok456&competitionId=abc123',
+        USER_AGENTS.android
+    );
+    expect({ status: response.status, body: response.data }).toEqual(expect.objectContaining({ status: 200 }));
+    expect(response.data).toContain("You've been invited");
+});
+
+test('Invite link with mixed-case params passes them to the app deeplink', async () => {
+    const response = await RequestUtilities.makeGetRequestWithUserAgent(
+        'joinCompetition?CompetitionToken=tok456&COMPETITIONID=abc123',
+        USER_AGENTS.iPhone
+    );
+    expect(response.status).toBe(200);
+    expect(response.data).toContain('fitwithfriends://joinCompetition?competitionToken=tok456&amp;competitionId=abc123');
+});
+
+// ── Link previews and App Store links ────────────────────────────────────────
+
+test('Invite page has link-preview tags for Messages and other apps', async () => {
+    const response = await RequestUtilities.makeGetRequestWithUserAgent(VALID_PARAMS, USER_AGENTS.iPhone);
+    expect(response.status).toBe(200);
+    expect(response.data).toContain('property="og:title"');
+    expect(response.data).toContain('property="og:description"');
+    expect(response.data).toMatch(/property="og:image" content="https:\/\/[^"]+\/app-icon\.png"/);
+});
+
+test('Non-iOS visitors get a working https App Store link, including in the header', async () => {
+    const response = await RequestUtilities.makeGetRequestWithUserAgent(VALID_PARAMS, USER_AGENTS.windows);
+    expect(response.status).toBe(200);
+    expect(response.data).not.toContain('itms-apps://');
+    expect(response.data).not.toContain('href="#"');
+    expect(response.data).toContain('href="https://apps.apple.com/app/id1620795451"');
+});

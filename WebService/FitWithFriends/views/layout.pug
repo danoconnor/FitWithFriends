@@ -1,8 +1,14 @@
 doctype html
-html
+html(lang='en')
   head
+    meta(charset='utf-8')
     title= title
     meta(name='viewport' content='width=device-width, initial-scale=1')
+    meta(name='theme-color' content='#F6F4EF')
+    link(rel='icon' type='image/png' href='/app-icon.png')
+    link(rel='apple-touch-icon' href='/app-icon.png')
+    //- Pages can add link-preview (Open Graph) tags here.
+    block meta
     //- Editorial serif fallback for the hero headline. New York is iOS-only so
     //- the web pages use Source Serif 4 as the closest free Apple-flavored serif.
     link(rel='preconnect' href='https://fonts.googleapis.com')

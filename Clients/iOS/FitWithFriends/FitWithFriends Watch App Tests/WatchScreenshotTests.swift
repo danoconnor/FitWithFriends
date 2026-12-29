@@ -26,8 +26,8 @@ final class WatchScreenshotTests: XCTestCase {
     /// accepted for every watch device class via App Store Connect scaling.
     private let watchDevices: [WatchDevice] = [
         WatchDevice(name: "APP_WATCH_ULTRA",     width: 410, height: 502),
-        WatchDevice(name: "APP_WATCH_SERIES_10", width: 396, height: 484),
-        WatchDevice(name: "APP_WATCH_SERIES_7",  width: 352, height: 430)
+        WatchDevice(name: "APP_WATCH_SERIES_10", width: 416, height: 496),
+        WatchDevice(name: "APP_WATCH_SERIES_7",  width: 396, height: 484)
     ]
 
     private var recordMode: Bool {
@@ -80,15 +80,20 @@ final class WatchScreenshotTests: XCTestCase {
                                    testName: String = #function,
                                    line: UInt = #line) {
         for device in watchDevices {
-            // Pin the color scheme to light explicitly. The reference snapshots
-            // pre-date the design system's dark-mode color variants, and SwiftUI's
-            // asset-catalog lookup will resolve named colors (Gold/Silver/Bronze
-            // etc.) to their dark values when the trait collection is unspecified.
-            // Forcing `.light` keeps these renders deterministic.
-            let wrapped = view.frame(width: device.width, height: device.height)
+            // watchOS always draws apps in dark mode on a black background, but
+            // these renders run on the iPhone simulator, which defaults to light.
+            // Pin dark mode and a black background so the App Store screenshots
+            // look like the app does on a watch.
+            let wrapped = view
+                .frame(width: device.width, height: device.height)
+                .background(Color.black)
+                .environment(\.colorScheme, .dark)
             assertSnapshot(
                 of: wrapped,
-                as: .image(layout: .fixed(width: device.width, height: device.height)),
+                as: .image(
+                    layout: .fixed(width: device.width, height: device.height),
+                    traits: UITraitCollection(userInterfaceStyle: .dark)
+                ),
                 named: "\(name)_\(device.name)",
                 record: recordMode,
                 file: file,

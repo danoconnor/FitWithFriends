@@ -30,6 +30,10 @@
   --brand:         #2a3f7a;  /* primary brand */
   --brand-hi:      #3c5bbf;  /* brighter brand, gradient end, links */
   --brand-soft:    #e9ecf7;  /* brand-tinted fills / soft backgrounds */
+  /* Behind white text or icons. --brand / --brand-hi turn pale in dark mode; these stay deep. */
+  --brand-deep:    #2a3f7a;  /* gradient start; same in dark mode */
+  --brand-deep-hi: #3c5bbf;  /* gradient end; same in dark mode */
+  --brand-fill:    #2a3f7a;  /* solid buttons and icon tiles */
 
   /* --- Apple Activity ring colors (data accents) --- */
   --move:          #fa114f;  /* red ring — Move / calories / urgency */
@@ -95,6 +99,7 @@
     --brand:         #7c97ff;
     --brand-hi:      #a5b6ff;
     --brand-soft:    rgba(124, 151, 255, 0.14);
+    --brand-fill:    #3c5bbf;
 
     --move:          #ff2d63;
     --move-soft:     rgba(255, 45, 99, 0.14);
@@ -117,7 +122,7 @@
   --bg:#121316; --bg-deep:#0b0c0f; --surface:#1b1d22; --surface-alt:#252830;
   --ink:#f3f0ea; --ink-soft:#b5b7bd; --ink-mute:#74787f; --ink-faint:#4a4d54;
   --border:rgba(255,255,255,0.06); --border-strong:rgba(255,255,255,0.14);
-  --brand:#7c97ff; --brand-hi:#a5b6ff; --brand-soft:rgba(124,151,255,0.14);
+  --brand:#7c97ff; --brand-hi:#a5b6ff; --brand-soft:rgba(124,151,255,0.14); --brand-fill:#3c5bbf;
   --move:#ff2d63; --move-soft:rgba(255,45,99,0.14);
   --exercise:#a8ff3d; --exercise-soft:rgba(168,255,61,0.12);
   --stand:#33f0f4; --stand-soft:rgba(51,240,244,0.12);

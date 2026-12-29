@@ -325,7 +325,7 @@ public class CompetitionOverviewViewModel: ObservableObject {
 
         let userPositionDescription: String
         if overview.hasCompetitionStarted && userPosition > 0 {
-            if overview.isCompetitionProcessingResults {
+            if overview.isCompetitionProcessingResults || (overview.hasCompetitionEnded && !overview.areResultsFinal) {
                 userPositionDescription = "Processing final results..."
             } else {
                 let prefix = Date() > overview.endDate ? "You finished in" : "You're in"

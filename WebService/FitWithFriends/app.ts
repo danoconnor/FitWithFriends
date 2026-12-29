@@ -21,6 +21,7 @@ import wellKnown from './routes/wellKnown';
 import appMetadata from './routes/appMetadata';
 import HttpError from './utilities/httpError';
 import { authenticateAdmin } from './utilities/adminAuthenticator';
+import { lowercaseQueryParser } from './utilities/queryParser';
 
 import oauthServer from './oauth/server';
 
@@ -30,6 +31,11 @@ var app = express();
 app.set('views', path.join(__dirname, '../views'));
 app.set('view engine', 'pug');
 
+// Lowercase all query params so we don't need to worry about casing. This has to
+// live in the query parser: Express 5 re-parses req.query on every access, so a
+// middleware that edits req.query has no effect.
+app.set('query parser', lowercaseQueryParser);
+
 // uncomment after placing your favicon in /public
 //app.use(favicon(__dirname + '/public/favicon.ico'));
 app.use(logger('dev'));
@@ -38,13 +44,6 @@ app.use(bodyParser.urlencoded({ extended: false }));
 app.use(cookieParser());
 app.use(express.static(path.join(__dirname, '../public')));
 
-// Lowercase all query params so we don't need to worry about casing
-app.use(function (req, res, next) {
-    for (const key in req.query) {
-        req.query[key.toLowerCase()] = req.query[key];
-    }
-    next();
-});
 
 app.use('/', routes);
 app.use('/oauth', oauth);
