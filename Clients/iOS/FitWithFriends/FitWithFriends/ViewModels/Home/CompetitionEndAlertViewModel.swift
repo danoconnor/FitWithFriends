@@ -41,6 +41,11 @@ class CompetitionEndAlertViewModel: ObservableObject {
     @Published var dailySummaries: [DailySummary] = []
     @Published var isLoadingSummaries: Bool = false
 
+    /// Goes up by one each time the user finishes with their results and nothing else is on
+    /// screen, which is when the view asks for an App Store rating. iOS decides whether its
+    /// prompt really appears (at most three times a year per user).
+    @Published private(set) var ratingRequestCount = 0
+
     private var latestOverviews: [UUID: CompetitionOverview] = [:]
     private var cancellable: AnyCancellable?
     private var presentationBlockerCancellable: AnyCancellable?
@@ -48,6 +53,10 @@ class CompetitionEndAlertViewModel: ObservableObject {
     private let competitionManager: ICompetitionManager?
     private let userDefaults: UserDefaults
     private let presentationBlocker: IPresentationBlocker?
+
+    /// Pause between the results sheet closing and the rating request, so the home screen is
+    /// back before iOS shows its prompt.
+    private let ratingRequestDelay: TimeInterval
 
     /// True while another screen (e.g. the health access prompt) is up. Results wait until
     /// it's gone, because presenting the results sheet would make SwiftUI dismiss that screen
@@ -61,17 +70,23 @@ class CompetitionEndAlertViewModel: ObservableObject {
     /// again before then gets dropped, or closes the new sheet along with the old one.
     private var isWaitingForDismissal = false
 
+    /// True from when the user closes their results until the sheet is gone. Stays false when a
+    /// recap only closes to make room for full standings, since it's coming back.
+    private var hasFinishedWithResults = false
+
     /// Wins that already got their confetti, so coming back to the recap doesn't replay it.
     private var celebratedCompetitionIds = Set<UUID>()
 
     init(competitionManager: ICompetitionManager,
          authenticationManager: IAuthenticationManager,
          userDefaults: UserDefaults = .standard,
-         presentationBlocker: IPresentationBlocker? = nil) {
+         presentationBlocker: IPresentationBlocker? = nil,
+         ratingRequestDelay: TimeInterval = 1) {
         self.authenticationManager = authenticationManager
         self.competitionManager = competitionManager
         self.userDefaults = userDefaults
         self.presentationBlocker = presentationBlocker
+        self.ratingRequestDelay = ratingRequestDelay
         // Read synchronously so results that arrive right away can't slip in front of a
         // sheet that was requested at launch (the health access prompt is).
         self.isPresentationBlocked = presentationBlocker?.isBlockingPresentation ?? false
@@ -121,11 +136,7 @@ class CompetitionEndAlertViewModel: ObservableObject {
     }
 
     private func presentResultsIfNeeded() {
-        refreshPresentationBlocked()
-        guard !isPresentingResults,
-              !isLeadInScheduled,
-              !isWaitingForDismissal,
-              !isPresentationBlocked else { return }
+        guard isScreenFree() else { return }
 
         let (recent, older) = unseenResults()
         guard !recent.isEmpty else {
@@ -212,6 +223,7 @@ class CompetitionEndAlertViewModel: ObservableObject {
         guard isPresentingResults else { return }
         markSeen(recapCompetitions)
         markSeen(unseenResults().older)
+        hasFinishedWithResults = true
         closeSheet()
     }
 
@@ -242,6 +254,32 @@ class CompetitionEndAlertViewModel: ObservableObject {
         olderResultsCount = 0
         dailySummaries = []
         presentResultsIfNeeded()
+
+        if hasFinishedWithResults {
+            hasFinishedWithResults = false
+            requestRatingIfNothingElseIsShowing()
+        }
+    }
+
+    // MARK: - App Store rating
+
+    /// Skips the request, rather than saving it for later, when another sheet is up or on its
+    /// way (e.g. the user tapped Rematch): the next finished competition is another chance.
+    private func requestRatingIfNothingElseIsShowing() {
+        guard isScreenFree() else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + ratingRequestDelay) { [weak self] in
+            guard let self, self.isScreenFree() else { return }
+            self.ratingRequestCount += 1
+        }
+    }
+
+    /// Checks again whether another screen is up, so call it right before presenting.
+    private func isScreenFree() -> Bool {
+        refreshPresentationBlocked()
+        return !isPresentingResults
+            && !isLeadInScheduled
+            && !isWaitingForDismissal
+            && !isPresentationBlocked
     }
 
     private func markSeen(_ competitions: [CompetitionOverview]) {
