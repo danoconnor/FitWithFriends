@@ -275,6 +275,40 @@ export function updateUserSubscriptionInfo(params: IUpdateUserSubscriptionInfoPa
 }
 
 
+/** 'GetUserSubscriptionInfo' parameters type */
+export interface IGetUserSubscriptionInfoParams {
+  userId: Buffer;
+}
+
+/** 'GetUserSubscriptionInfo' return type */
+export interface IGetUserSubscriptionInfoResult {
+  apple_original_transaction_id: string | null;
+  is_pro: boolean;
+  subscription_expires_date: Date | null;
+}
+
+/** 'GetUserSubscriptionInfo' query type */
+export interface IGetUserSubscriptionInfoQuery {
+  params: IGetUserSubscriptionInfoParams;
+  result: IGetUserSubscriptionInfoResult;
+}
+
+const getUserSubscriptionInfoIR: any = {"usedParamSet":{"userId":true},"params":[{"name":"userId","required":true,"transform":{"type":"scalar"},"locs":[{"a":99,"b":106}]}],"statement":"SELECT is_pro, apple_original_transaction_id, subscription_expires_date FROM users WHERE user_id = :userId!"};
+
+/**
+ * Query generated from SQL:
+ * ```
+ * SELECT is_pro, apple_original_transaction_id, subscription_expires_date FROM users WHERE user_id = :userId!
+ * ```
+ */
+export function getUserSubscriptionInfo(params: IGetUserSubscriptionInfoParams): Promise<Array<IGetUserSubscriptionInfoResult>> {
+  return import('@pgtyped/runtime').then(pgtyped => {
+    const getUserSubscriptionInfo = new pgtyped.PreparedQuery<IGetUserSubscriptionInfoParams,IGetUserSubscriptionInfoResult>(getUserSubscriptionInfoIR);
+    return getUserSubscriptionInfo.run(params, DatabaseConnectionPool);
+  });
+}
+
+
 /** 'GetUserByOriginalTransactionId' parameters type */
 export interface IGetUserByOriginalTransactionIdParams {
   originalTransactionId: string;
