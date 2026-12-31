@@ -1,12 +1,19 @@
 'use strict';
 
+import { X509Certificate } from 'crypto';
+
 // Apple's root certificates for App Store
 // The JWS x5c header contains the certificate chain which must be verified against Apple's root CA
 const APPLE_ROOT_CA_G3_URL = 'https://www.apple.com/certificateauthority/AppleRootCA-G3.cer';
 
-let cachedAppleRootCertificate: Uint8Array | null = null;
+// Apple marks the certificates that take part in App Store signing with these extensions
+// https://developer.apple.com/documentation/appstoreserverapi/jwsdecodedheader
+const APP_STORE_SIGNING_EXTENSION = encodeOid('1.2.840.113635.100.6.11.1');
+const APPLE_WWDR_INTERMEDIATE_EXTENSION = encodeOid('1.2.840.113635.100.6.2.1');
 
-async function getAppleRootCertificate(): Promise<Uint8Array> {
+let cachedAppleRootCertificate: X509Certificate | null = null;
+
+async function getAppleRootCertificate(): Promise<X509Certificate> {
     if (cachedAppleRootCertificate) {
         return cachedAppleRootCertificate;
     }
@@ -16,7 +23,8 @@ async function getAppleRootCertificate(): Promise<Uint8Array> {
         throw new Error(`Failed to fetch Apple root certificate: ${response.status}`);
     }
 
-    cachedAppleRootCertificate = new Uint8Array(await response.arrayBuffer());
+    // Parse before caching, so that a bad download is retried next time instead of being kept
+    cachedAppleRootCertificate = new X509Certificate(Buffer.from(await response.arrayBuffer()));
     return cachedAppleRootCertificate;
 }
 
@@ -80,55 +88,130 @@ export async function verifyAndDecodeNotification(signedPayload: string): Promis
 
 /**
  * Core JWS verification function.
- * Extracts the x5c certificate chain from the JWS header,
- * verifies it against Apple's root CA, and validates the signature.
+ * Follows the same steps as Apple's App Store Server Library: the x5c certificate chain has to lead to
+ * Apple's root CA and be meant for App Store signing, the signature has to match the chain's signing
+ * certificate, and the certificates have to have been valid when Apple signed the data.
  */
 async function verifyAppleJWS(jws: string): Promise<Record<string, unknown>> {
     const jose = await import('jose');
 
-    // Decode the JWS header to extract the certificate chain
-    const protectedHeader = jose.decodeProtectedHeader(jws);
-    const x5c = protectedHeader.x5c;
-
-    if (!x5c || x5c.length === 0) {
+    const { x5c } = jose.decodeProtectedHeader(jws);
+    if (!Array.isArray(x5c)) {
         throw new Error('JWS does not contain x5c certificate chain');
     }
 
+    const chain = verifyCertificateChain(x5c, await getAppleRootCertificate());
+
     // The first certificate in the chain is the signing certificate
-    const signingCertDER = Buffer.from(x5c[0], 'base64');
-    const signingCertPEM = `-----BEGIN CERTIFICATE-----\n${signingCertDER.toString('base64').match(/.{1,64}/g)!.join('\n')}\n-----END CERTIFICATE-----`;
-
-    // Import the signing certificate's public key
-    const signingKey = await jose.importX509(signingCertPEM, protectedHeader.alg as string);
-
-    // Verify the JWS signature using the signing certificate's public key
-    const { payload } = await jose.jwtVerify(jws, signingKey, {
+    const { payload } = await jose.jwtVerify(jws, chain[0].publicKey, {
         algorithms: ['ES256'],
     });
 
-    // Verify the certificate chain leads back to Apple's root CA
-    await verifyCertificateChain(x5c);
+    // The app can send a transaction again long after Apple signed it, so an expired certificate is fine
+    // as long as it was valid on the signing date. That date is part of the payload verified above.
+    const signedDate = typeof payload.signedDate === 'number' ? new Date(payload.signedDate) : new Date();
+    verifyValidityDates(chain, signedDate);
 
     return payload as Record<string, unknown>;
 }
 
 /**
- * Verifies that the certificate chain in the x5c header
- * is rooted in Apple's trusted root CA certificate.
+ * Verifies that the x5c header is the chain Apple documents for App Store signed data:
+ * signing certificate, Apple WWDR intermediate, Apple root, each issued by the next one.
+ * Returns the certificates in the same order. Does not check their validity dates.
  */
-async function verifyCertificateChain(x5c: string[]): Promise<void> {
-    if (x5c.length < 2) {
-        throw new Error('Certificate chain too short');
+export function verifyCertificateChain(x5c: string[], appleRoot: X509Certificate): X509Certificate[] {
+    if (x5c.length !== 3) {
+        throw new Error('Unexpected certificate chain length');
     }
 
-    // Get Apple's root certificate
-    const appleRootCertDER = await getAppleRootCertificate();
+    // The root in the header is not used: only the copy we got from Apple is trusted
+    const [leaf, intermediate] = x5c.slice(0, 2).map(certificate => new X509Certificate(Buffer.from(certificate, 'base64')));
 
-    // The last certificate in the chain should match or be signed by Apple's root CA
-    const lastCertInChain = Buffer.from(x5c[x5c.length - 1], 'base64');
-
-    // Compare the last certificate in the chain with Apple's root certificate
-    if (!lastCertInChain.equals(Buffer.from(appleRootCertDER))) {
+    if (!isIssuedBy(intermediate, appleRoot)) {
         throw new Error('Certificate chain does not lead to Apple root CA');
     }
+
+    if (!isIssuedBy(leaf, intermediate)) {
+        throw new Error('Certificate chain is broken');
+    }
+
+    if (!hasExtension(intermediate, APPLE_WWDR_INTERMEDIATE_EXTENSION) || !hasExtension(leaf, APP_STORE_SIGNING_EXTENSION)) {
+        throw new Error('Certificate chain is not meant for App Store signing');
+    }
+
+    return [leaf, intermediate, appleRoot];
+}
+
+function isIssuedBy(certificate: X509Certificate, issuer: X509Certificate): boolean {
+    return issuer.ca && certificate.checkIssued(issuer) && certificate.verify(issuer.publicKey);
+}
+
+function verifyValidityDates(chain: X509Certificate[], date: Date): void {
+    for (const certificate of chain) {
+        // Written so that an invalid date fails the check
+        if (!(date >= new Date(certificate.validFrom) && date <= new Date(certificate.validTo))) {
+            throw new Error('Certificate was not valid on the signing date');
+        }
+    }
+}
+
+/**
+ * Whether the certificate has an extension with the given encoded OID.
+ * X509Certificate doesn't expose custom extensions, so this walks the certificate's DER structure:
+ * Certificate > TBSCertificate > [3] > Extensions > Extension > OID
+ */
+function hasExtension(certificate: X509Certificate, oid: Buffer): boolean {
+    const [certificateSequence] = readDerElements(certificate.raw);
+    const [tbsCertificate] = readDerElements(certificateSequence.content);
+    const wrapper = readDerElements(tbsCertificate.content).find(element => element.tag === 0xa3);
+    if (!wrapper) {
+        return false;
+    }
+
+    const [extensions] = readDerElements(wrapper.content);
+    return readDerElements(extensions.content).some(extension => {
+        const [extensionId] = readDerElements(extension.content);
+        return extensionId.tag === 0x06 && extensionId.content.equals(oid);
+    });
+}
+
+function readDerElements(der: Buffer): { tag: number; content: Buffer }[] {
+    const elements = [];
+    let offset = 0;
+    while (offset < der.length) {
+        const tag = der.readUInt8(offset);
+        let length = der.readUInt8(offset + 1);
+        offset += 2;
+
+        // Lengths of 128 and up are stored in the following bytes, and the low bits say how many
+        if (length > 0x80) {
+            const lengthBytes = length & 0x7f;
+            length = der.readUIntBE(offset, lengthBytes);
+            offset += lengthBytes;
+        }
+
+        if (offset + length > der.length) {
+            throw new Error('Malformed certificate');
+        }
+
+        elements.push({ tag, content: der.subarray(offset, offset + length) });
+        offset += length;
+    }
+
+    return elements;
+}
+
+function encodeOid(oid: string): Buffer {
+    const [first, second, ...rest] = oid.split('.').map(Number);
+    const bytes = [first * 40 + second];
+    for (let value of rest) {
+        const encoded = [value & 0x7f];
+        while ((value >>= 7) > 0) {
+            encoded.unshift((value & 0x7f) | 0x80);
+        }
+        bytes.push(...encoded);
+    }
+
+    return Buffer.from(bytes);
 }
