@@ -1025,14 +1025,131 @@ private final class TestPresentationBlocker: IPresentationBlocker {
 }
 
 extension CompetitionEndAlertViewModelTests {
-    private func makeVM(blocker: IPresentationBlocker) -> CompetitionEndAlertViewModel {
+    private func makeVM(blocker: IPresentationBlocker,
+                        ratingRequestDelay: TimeInterval = 1) -> CompetitionEndAlertViewModel {
         mockAuthManager.loggedInUserId = "test_user"
         return CompetitionEndAlertViewModel(
             competitionManager: mockCompetitionManager,
             authenticationManager: mockAuthManager,
             userDefaults: testUserDefaults,
-            presentationBlocker: blocker
+            presentationBlocker: blocker,
+            ratingRequestDelay: ratingRequestDelay
         )
+    }
+
+    // MARK: Rating request
+
+    /// Long enough for a request to have fired with the 0.1 s delay these tests use.
+    private func waitPastRatingDelay() async {
+        try? await Task.sleep(nanoseconds: 500_000_000)
+    }
+
+    func test_rating_requestedOnceAfterResultsAreGone() async {
+        let vm = makeVM(blocker: TestPresentationBlocker(blocked: false), ratingRequestDelay: 0.1)
+        publish([makeArchivedCompetition(userPosition: 3)])
+        await waitUntil(vm.isPresentingResults)
+
+        // Closing isn't enough: the sheet has to have finished animating out
+        vm.dismissCurrent()
+        await waitPastRatingDelay()
+        XCTAssertEqual(vm.ratingRequestCount, 0)
+
+        vm.resultsSheetDidDismiss()
+        XCTAssertEqual(vm.ratingRequestCount, 0, "Waits for the home screen to be back")
+        await waitUntil(vm.ratingRequestCount > 0)
+        await waitPastRatingDelay()
+        XCTAssertEqual(vm.ratingRequestCount, 1)
+    }
+
+    func test_rating_recapRequestsOnce() async {
+        let vm = makeVM(blocker: TestPresentationBlocker(blocked: false), ratingRequestDelay: 0.1)
+        publish([makeArchivedCompetition(userPosition: 1), makeArchivedCompetition(userPosition: 2)])
+        await waitUntil(vm.isPresentingResults)
+
+        dismissAndFinish(vm)
+        await waitUntil(vm.ratingRequestCount > 0)
+        await waitPastRatingDelay()
+        XCTAssertEqual(vm.ratingRequestCount, 1)
+    }
+
+    func test_rating_notRequestedWithoutResults() async {
+        let blocker = TestPresentationBlocker(blocked: true)
+        let vm = makeVM(blocker: blocker, ratingRequestDelay: 0.1)
+        publish([makeCompetition(state: .notStartedOrActive)])
+
+        blocker.subject.send(false)
+        await waitPastRatingDelay()
+        XCTAssertEqual(vm.ratingRequestCount, 0)
+    }
+
+    /// Rematch and full standings ask for their sheet before the results sheet reports it's gone.
+    func test_rating_skippedWhenAnotherSheetFollows() async {
+        let blocker = TestPresentationBlocker(blocked: false)
+        let vm = makeVM(blocker: blocker, ratingRequestDelay: 0.1)
+        publish([makeArchivedCompetition(userPosition: 2)])
+        await waitUntil(vm.isPresentingResults)
+
+        vm.dismissCurrent()
+        blocker.subject.send(true)
+        vm.resultsSheetDidDismiss()
+        await waitPastRatingDelay()
+        XCTAssertEqual(vm.ratingRequestCount, 0)
+
+        blocker.subject.send(false)
+        await waitPastRatingDelay()
+        XCTAssertEqual(vm.ratingRequestCount, 0, "Closing that sheet doesn't bring the request back")
+    }
+
+    func test_rating_skippedWhenASheetOpensDuringTheDelay() async {
+        let blocker = TestPresentationBlocker(blocked: false)
+        let vm = makeVM(blocker: blocker, ratingRequestDelay: 0.3)
+        publish([makeArchivedCompetition(userPosition: 2)])
+        await waitUntil(vm.isPresentingResults)
+
+        dismissAndFinish(vm)
+        blocker.subject.send(true)
+        await waitPastRatingDelay()
+        XCTAssertEqual(vm.ratingRequestCount, 0)
+    }
+
+    func test_rating_waitsForResultsThatArriveMeanwhile() async {
+        let vm = makeVM(blocker: TestPresentationBlocker(blocked: false), ratingRequestDelay: 0.1)
+        let first = makeArchivedCompetition(name: "First", userPosition: 2)
+        let second = makeArchivedCompetition(name: "Second", userPosition: 3)
+        publish([first])
+        await waitUntil(vm.isPresentingResults)
+        publish([first, second])
+        await waitPastRatingDelay()
+
+        // The second result takes over as soon as the first popup is gone
+        dismissAndFinish(vm)
+        XCTAssertTrue(vm.isPresentingResults)
+        await waitPastRatingDelay()
+        XCTAssertEqual(vm.ratingRequestCount, 0)
+
+        dismissAndFinish(vm)
+        await waitUntil(vm.ratingRequestCount > 0)
+        XCTAssertEqual(vm.ratingRequestCount, 1)
+    }
+
+    func test_rating_recapThatClosesForStandingsWaitsForDone() async {
+        let blocker = TestPresentationBlocker(blocked: false)
+        let vm = makeVM(blocker: blocker, ratingRequestDelay: 0.1)
+        publish([makeArchivedCompetition(userPosition: 2), makeArchivedCompetition(userPosition: 3)])
+        await waitUntil(vm.isPresentingResults)
+
+        vm.closeForStandings()
+        blocker.subject.send(true)
+        vm.resultsSheetDidDismiss()
+        blocker.subject.send(false)
+        await waitUntil(vm.isPresentingResults)
+        await waitPastRatingDelay()
+        XCTAssertTrue(vm.isPresentingResults, "The recap comes back")
+        XCTAssertEqual(vm.ratingRequestCount, 0)
+
+        dismissAndFinish(vm)
+        await waitUntil(vm.ratingRequestCount > 0)
+        XCTAssertEqual(vm.ratingRequestCount, 1)
     }
 
     func test_blockedAtLaunch_holdsResultsUntilUnblocked() async {
