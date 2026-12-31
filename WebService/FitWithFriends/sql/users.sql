@@ -29,6 +29,9 @@ SET is_pro = :isPro!, max_active_competitions = :maxActiveCompetitions!,
     apple_original_transaction_id = :originalTransactionId, subscription_expires_date = :expiresDate
 WHERE user_id = :userId!;
 
+/* @name GetUserSubscriptionInfo */
+SELECT is_pro, apple_original_transaction_id, subscription_expires_date FROM users WHERE user_id = :userId!;
+
 /* @name GetUserByOriginalTransactionId */
 SELECT user_id FROM users WHERE apple_original_transaction_id = :originalTransactionId!;
 
