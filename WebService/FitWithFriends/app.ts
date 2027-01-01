@@ -19,7 +19,6 @@ import subscriptions from './routes/subscriptions';
 import appStoreNotifications from './routes/appStoreNotifications';
 import wellKnown from './routes/wellKnown';
 import appMetadata from './routes/appMetadata';
-import { sendErrorDetails } from './utilities/errorHelpers';
 import HttpError from './utilities/httpError';
 import { authenticateAdmin } from './utilities/adminAuthenticator';
 import { lowercaseQueryParser } from './utilities/queryParser';
@@ -67,13 +66,17 @@ app.use(function (req, res, next) {
 
 // error handlers
  app.use(function (err, _req, res, next) {
-    res.status(err.statusCode || 500);
-    const errorToSend = sendErrorDetails ? err : {};
+    const status = err.statusCode || 500;
+    res.status(status);
     console.error(err.message);
+
+    // Only show the stack trace (which includes server file paths) when running locally or in tests
+    const showStackTrace = process.env.NODE_ENV === 'test' || process.env.NODE_ENV === 'development';
 
     res.render('error', {
         message: err.message,
-        error: errorToSend
+        status: status,
+        stack: showStackTrace ? err.stack : null
     });
  });
 
