@@ -1205,7 +1205,9 @@ struct ScoringRulesSheet: View {
         if typeNames.isEmpty {
             RuleBlock(icon: "checkmark.circle.fill", color: Color("Exercise"), title: "Eligible workout types",
                       trailing: AnyView(chip(text: "All", color: Color("Exercise")))) {
-                Text("Every workout type tracked in Health counts toward your score.")
+                Text(metric == .distance
+                     ? "Every workout type counts toward your score, as long as the workout has a distance in Health."
+                     : "Every workout type tracked in Health counts toward your score.")
                     .font(.system(size: 12))
                     .foregroundStyle(Color("InkSoft"))
                     .lineSpacing(2)

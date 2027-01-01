@@ -6,6 +6,7 @@
 //  legacy-server fallbacks (omitted scoringRules / scoringUnit / value).
 //
 
+import HealthKit
 import XCTest
 @testable import Fit_with_Friends
 
@@ -170,5 +171,96 @@ final class CompetitionWireFormatTests: XCTestCase {
         let summary = try decode(DailySummary.self, json)
         XCTAssertEqual(summary.stepCount, 8500)
         XCTAssertEqual(summary.distanceWalkingRunningMeters, 4200)
+    }
+
+    // MARK: - Dates
+
+    /// Device settings that changed our dates before the format had a fixed locale
+    private let otherDeviceLocales = [
+        "th_TH@calendar=buddhist",
+        "ja_JP@calendar=japanese",
+        "ar_EG@numbers=arab"
+    ]
+
+    /// 2026-12-30T00:30:15.250Z
+    private let sampleDate = Date(timeIntervalSince1970: 1_798_590_615.25)
+
+    private func formatterWithoutFixedLocale(deviceLocale: String) -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: deviceLocale)
+        formatter.dateFormat = DateFormatter.isoFormatter.dateFormat
+        return formatter
+    }
+
+    private func withDefaultTimeZone(_ identifier: String, _ body: () throws -> Void) rethrows {
+        let original = NSTimeZone.default
+        defer { NSTimeZone.default = original }
+        NSTimeZone.default = TimeZone(identifier: identifier)!
+        try body()
+    }
+
+    func testDates_ignoreDeviceCalendarAndDigits() {
+        XCTAssertEqual(DateFormatter.isoFormatter.locale.identifier, "en_US_POSIX")
+
+        withDefaultTimeZone("America/New_York") {
+            let sent = DateFormatter.isoFormatter.string(from: sampleDate)
+            XCTAssertEqual(sent, "2026-12-29T19:30:15.250-0500")
+
+            for deviceLocale in otherDeviceLocales {
+                XCTAssertNotEqual(formatterWithoutFixedLocale(deviceLocale: deviceLocale).string(from: sampleDate), sent,
+                                  "\(deviceLocale) should need the fixed locale")
+            }
+        }
+    }
+
+    /// The server uses the offset to find the day a workout happened for the person
+    func testDates_workoutKeepsLocalOffset() throws {
+        let workout = Workout(workout: WorkoutSampleDTO(startDate: sampleDate,
+                                                        duration: 60,
+                                                        caloriesBurned: 10,
+                                                        activityType: .running,
+                                                        distance: 1,
+                                                        unit: .mile))
+        let expected = [
+            "America/New_York": "2026-12-29T19:30:15.250-0500",
+            "Asia/Bangkok": "2026-12-30T07:30:15.250+0700"
+        ]
+        for (timeZone, startDate) in expected {
+            try withDefaultTimeZone(timeZone) {
+                let data = try JSONEncoder.fwfDefaultEncoder.encode(workout)
+                let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+                XCTAssertEqual(json["startDate"] as? String, startDate)
+            }
+        }
+    }
+
+    /// The sign-in token is stored with this format, so a token saved before the update has to stay readable.
+    /// Its date was read from the server and stored with the same device settings.
+    func testDates_tokenStoredBeforeFixedLocaleStillDecodes() throws {
+        for deviceLocale in otherDeviceLocales {
+            let oldFormatter = formatterWithoutFixedLocale(deviceLocale: deviceLocale)
+            let readByOldVersion = try XCTUnwrap(oldFormatter.date(from: "2026-12-30T00:30:15.250Z"), deviceLocale)
+            let stored = [
+                "accessToken": "access",
+                "accessTokenExpiry": oldFormatter.string(from: readByOldVersion),
+                "refreshToken": "refresh",
+                "userId": "user"
+            ]
+
+            let token = try JSONDecoder.fwfDefaultDecoder.decode(Token.self, from: JSONEncoder().encode(stored))
+            XCTAssertEqual(token.refreshToken, "refresh")
+            XCTAssertEqual(token.accessTokenExpiry.timeIntervalSince1970, sampleDate.timeIntervalSince1970, accuracy: 0.01, deviceLocale)
+        }
+    }
+
+    func testDates_competitionDayIsTheSameInOtherCalendars() throws {
+        // Midnight UTC on April 1 2026 becomes midnight in Bangkok on April 1 2026
+        let utcMidnight = Date(timeIntervalSince1970: 1_775_001_600)
+        for identifier in [Calendar.Identifier.gregorian, .buddhist, .japanese] {
+            var deviceCalendar = Calendar(identifier: identifier)
+            deviceCalendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Bangkok"))
+            XCTAssertEqual(utcMidnight.convertFromUTCToCurrentTimezone(deviceCalendar: deviceCalendar),
+                           utcMidnight.addingTimeInterval(-7 * 60 * 60), "\(identifier)")
+        }
     }
 }

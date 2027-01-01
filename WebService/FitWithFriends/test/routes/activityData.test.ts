@@ -616,6 +616,136 @@ test('Add workout with unit=none (unit=0) and distance provided - should fail', 
     expect(response.data.context).toContain('distance and unit must both be provided or both be omitted');
 });
 
+describe('Exact distances and several workouts a day', () => {
+    // Same format as the iOS app: local time with milliseconds and an offset without a colon
+    const morningRun = {
+        startDate: '2021-03-01T07:15:30.250-0500', duration: 1800, appleActivityTypeRawValue: 37,
+        caloriesBurned: 320, distance: 3.4000000000000004, unit: 1
+    };
+    const afternoonRun = {
+        startDate: '2021-03-01T15:00:00.000-0500', duration: 1500, appleActivityTypeRawValue: 37,
+        caloriesBurned: 250, distance: 2.6, unit: 1
+    };
+
+    async function upload(values: any[]) {
+        const token = await AuthUtilities.getAccessTokenForUser(testUserId);
+        return await RequestUtilities.makePostRequest('activityData/workouts', { values }, token);
+    }
+
+    async function savedWorkouts() {
+        const workouts = await TestSQL.getWorkoutsForUser({ userId: convertUserIdToBuffer(testUserId) });
+        return workouts.sort((a, b) => (a.start_time?.getTime() ?? 0) - (b.start_time?.getTime() ?? 0));
+    }
+
+    test('saves the exact distance and start time', async () => {
+        const shortWalk = { ...morningRun, appleActivityTypeRawValue: 52, distance: 0.4 };
+        expect((await upload([morningRun, shortWalk])).status).toBe(200);
+
+        const workouts = await savedWorkouts();
+        expect(workouts).toHaveLength(2);
+        compareWorkoutResultToExpected(workouts.find(w => w.workout_type === 37), morningRun);
+        compareWorkoutResultToExpected(workouts.find(w => w.workout_type === 52), shortWalk);
+        expect(workouts[0].start_time.toISOString()).toBe('2021-03-01T12:15:30.250Z');
+    });
+
+    test('saves both runs on one day, in one upload or two', async () => {
+        expect((await upload([morningRun])).status).toBe(200);
+        expect((await upload([morningRun, afternoonRun])).status).toBe(200);
+        expect((await savedWorkouts()).map(w => w.distance)).toEqual([morningRun.distance, 2.6]);
+
+        const nextDay = [morningRun, afternoonRun].map(w => ({ ...w, startDate: w.startDate.replace('03-01', '03-02') }));
+        expect((await upload(nextDay)).status).toBe(200);
+        expect(await savedWorkouts()).toHaveLength(4);
+    });
+
+    test('saves a workout that is sent again only once, also when sent at the same moment', async () => {
+        const responses = await Promise.all(Array.from({ length: 6 }, () => upload([afternoonRun, morningRun])));
+        expect(responses.map(r => r.status)).toEqual([200, 200, 200, 200, 200, 200]);
+        expect((await upload([morningRun, morningRun])).status).toBe(200);
+        expect(await savedWorkouts()).toHaveLength(2);
+    });
+
+    test('recognises a workout saved before start times and exact distances were kept', async () => {
+        await TestSQL.insertWorkout({
+            userId: convertUserIdToBuffer(testUserId), startDate: '2021-03-01',
+            caloriesBurned: 320, workoutType: 37, duration: 1800, distance: 3, unit: 1
+        });
+
+        expect((await upload([morningRun, afternoonRun])).status).toBe(200);
+        expect((await savedWorkouts()).map(w => w.distance)).toEqual([morningRun.distance, 2.6]);
+    });
+
+    test('counts one run recorded by two apps once', async () => {
+        const otherApp = { ...morningRun, startDate: '2021-03-01T07:15:41.000-0500', duration: 1785, distance: 3.37 };
+        expect((await upload([morningRun, otherApp])).status).toBe(200);
+        expect((await upload([otherApp])).status).toBe(200);
+        expect(await savedWorkouts()).toHaveLength(1);
+    });
+
+    test('keeps the number of flights for stair workouts', async () => {
+        const stairs = { ...morningRun, appleActivityTypeRawValue: 44, distance: 37, unit: 3 };
+        expect((await upload([stairs])).status).toBe(200);
+        expect((await upload([stairs])).status).toBe(200);
+        const workouts = await savedWorkouts();
+        expect(workouts).toHaveLength(1);
+        compareWorkoutResultToExpected(workouts[0], stairs);
+    });
+
+    // The test server runs in UTC, like the live one, where it's already March 2 at 7 PM Eastern
+    describe('day a workout counts toward', () => {
+        const eveningRun = { ...morningRun, startDate: '2021-03-01T19:30:00.000-0500' };
+
+        // pg returns a DATE as midnight in this process's time zone
+        const savedDays = async () => (await savedWorkouts()).map(w => w.start_date.toLocaleDateString('en-CA'));
+
+        test.each([
+            ['evening in New York', '2021-03-01T19:30:00.000-0500'],
+            ['late evening in Honolulu', '2021-03-01T23:30:00.000-1000'],
+            ['early morning in Berlin', '2021-03-01T00:30:00.000+0100'],
+            ['morning in Tokyo', '2021-03-01T07:00:00.000+0900'],
+        ])('is the local day: %s', async (_name, startDate) => {
+            expect((await upload([{ ...morningRun, startDate }])).status).toBe(200);
+            expect(await savedDays()).toEqual(['2021-03-01']);
+            expect((await savedWorkouts())[0].start_time.toISOString()).toBe(new Date(startDate).toISOString());
+        });
+
+        test('an evening workout saved before the change, without a start time, is not added again', async () => {
+            await TestSQL.insertWorkout({
+                userId: convertUserIdToBuffer(testUserId), startDate: '2021-03-02',
+                caloriesBurned: 320, workoutType: 37, duration: 1800, distance: 3, unit: 1
+            });
+
+            for (let i = 0; i < 2; i++) {
+                expect((await upload([eveningRun])).status).toBe(200);
+                expect((await savedWorkouts()).map(w => w.distance)).toEqual([eveningRun.distance]);
+                expect(await savedDays()).toEqual(['2021-03-02']);
+            }
+        });
+
+        test('a workout already saved under another day is not added again', async () => {
+            // Without an offset this is filed under the UTC day, like the server did before
+            expect((await upload([{ ...eveningRun, startDate: '2021-03-02T00:30:00.000Z' }])).status).toBe(200);
+            expect(await savedDays()).toEqual(['2021-03-02']);
+
+            // Sent again from New York, and after flying to Tokyo
+            expect((await upload([eveningRun])).status).toBe(200);
+            expect((await upload([{ ...eveningRun, startDate: '2021-03-02T09:30:00.000+0900' }])).status).toBe(200);
+            // The same run recorded by another app
+            expect((await upload([{ ...eveningRun, startDate: '2021-03-01T19:30:20.000-0500', duration: 1770 }])).status).toBe(200);
+            expect(await savedDays()).toEqual(['2021-03-02']);
+        });
+    });
+
+    test('rejects a distance that is not a positive number', async () => {
+        for (const distance of ['far', -1]) {
+            const response = await upload([{ ...morningRun, distance }]);
+            expect(response.status).toBe(400);
+            expect(response.data.context).toContain('Invalid distance');
+        }
+        expect(await savedWorkouts()).toHaveLength(0);
+    });
+});
+
 // Helpers
 
 function compareActivityDataResultToExpected(result: TestSQL.IGetActivitySummariesForUserResult, expected: any) {

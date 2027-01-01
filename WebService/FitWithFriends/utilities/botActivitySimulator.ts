@@ -97,7 +97,7 @@ export const WorkoutType = {
 } as const;
 
 // Workout distance unit enum - must match Clients/iOS/.../Data/Model/Unit.swift.
-// Real iOS clients report distance workouts in whole miles, so bots do too.
+// Real iOS clients report distance workouts in miles, so bots do too.
 export const UNIT_MILE = 1;
 const METERS_PER_MILE = 1609.344;
 
@@ -281,7 +281,7 @@ export interface PlannedWorkout {
     startHour: number;
     durationSecs: number;
     caloriesBurned: number;
-    /** Whole miles (as real clients report), or null for workouts without distance */
+    /** Miles (as real clients report), or null for workouts without distance */
     distanceMiles: number | null;
     /** Exact distance, used for steps / walking-running distance */
     distanceMeters: number;
@@ -328,7 +328,7 @@ function planWorkout(rng: Rng, persona: BotPersona, workoutType: number, startHo
     if (profile.mph) {
         const miles = uniform(rng, profile.mph[0], profile.mph[1]) * (minutes / 60);
         distanceMeters = Math.round(miles * METERS_PER_MILE);
-        distanceMiles = Math.round(miles);
+        distanceMiles = distanceMeters / METERS_PER_MILE;
     }
 
     return {
@@ -360,7 +360,7 @@ export function getBotDayPlan(botUserId: string, dateStr: string, persona: BotPe
     const wakeHour = clamp(persona.wakeHour + weekendShift + normal(rng, 0, 0.35), 4.5, 11);
     const sleepHour = clamp(persona.sleepHour + weekendShift / 2 + normal(rng, 0, 0.4), Math.max(20, wakeHour + 10), 24);
 
-    // Workouts: at most one of each type per day (workouts table is keyed by user/date/type)
+    // Workouts: at most one of each type per day (they're all saved with the same start time)
     const workouts: PlannedWorkout[] = [];
     const workoutChance = persona.workoutDaysPerWeek / 7;
     if (!offDay && rng() < workoutChance) {

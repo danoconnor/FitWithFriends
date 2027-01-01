@@ -6,6 +6,7 @@
 //
 
 import HealthKitUI
+import StoreKit
 import SwiftUI
 
 struct LoggedInContentView: View {
@@ -14,6 +15,8 @@ struct LoggedInContentView: View {
     @StateObject private var homepageSheetViewModel: HomepageSheetViewModel
     @StateObject private var homepageViewModel: HomepageViewModel
     @StateObject private var competitionEndAlertViewModel: CompetitionEndAlertViewModel
+
+    @Environment(\.requestReview) private var requestReview
 
     // Option C drawer expansion — collapsed by default, persisted per session.
     @State private var upcomingExpanded = false
@@ -241,6 +244,11 @@ struct LoggedInContentView: View {
                 onRematch: { shouldShowCreateAfterEnd = true },
                 onViewStandings: { competition in standingsCompetitionAfterEnd = competition }
             )
+        }
+        .onChange(of: competitionEndAlertViewModel.ratingRequestCount) {
+            // Development builds always show the prompt, which would cover the app in UI tests.
+            guard ProcessInfo.processInfo.environment["FWF_UI_TESTING"] != "1" else { return }
+            requestReview()
         }
     }
 

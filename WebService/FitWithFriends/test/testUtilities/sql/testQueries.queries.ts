@@ -309,14 +309,14 @@ export interface IInsertWorkoutQuery {
   result: IInsertWorkoutResult;
 }
 
-const insertWorkoutIR: any = {"usedParamSet":{"userId":true,"startDate":true,"caloriesBurned":true,"workoutType":true,"duration":true,"distance":true,"unit":true},"params":[{"name":"userId","required":true,"transform":{"type":"scalar"},"locs":[{"a":108,"b":115}]},{"name":"startDate","required":true,"transform":{"type":"scalar"},"locs":[{"a":118,"b":128}]},{"name":"caloriesBurned","required":true,"transform":{"type":"scalar"},"locs":[{"a":131,"b":146}]},{"name":"workoutType","required":true,"transform":{"type":"scalar"},"locs":[{"a":149,"b":161}]},{"name":"duration","required":true,"transform":{"type":"scalar"},"locs":[{"a":164,"b":173}]},{"name":"distance","required":false,"transform":{"type":"scalar"},"locs":[{"a":176,"b":184}]},{"name":"unit","required":false,"transform":{"type":"scalar"},"locs":[{"a":187,"b":191}]}],"statement":"INSERT INTO workouts (user_id, start_date, calories_burned, workout_type, duration, distance, unit)\nVALUES (:userId!, :startDate!, :caloriesBurned!, :workoutType!, :duration!, :distance, :unit)\nON CONFLICT (user_id, start_date, workout_type) DO NOTHING"};
+const insertWorkoutIR: any = {"usedParamSet":{"userId":true,"startDate":true,"caloriesBurned":true,"workoutType":true,"duration":true,"distance":true,"unit":true},"params":[{"name":"userId","required":true,"transform":{"type":"scalar"},"locs":[{"a":108,"b":115}]},{"name":"startDate","required":true,"transform":{"type":"scalar"},"locs":[{"a":118,"b":128}]},{"name":"caloriesBurned","required":true,"transform":{"type":"scalar"},"locs":[{"a":131,"b":146}]},{"name":"workoutType","required":true,"transform":{"type":"scalar"},"locs":[{"a":149,"b":161}]},{"name":"duration","required":true,"transform":{"type":"scalar"},"locs":[{"a":164,"b":173}]},{"name":"distance","required":false,"transform":{"type":"scalar"},"locs":[{"a":176,"b":184}]},{"name":"unit","required":false,"transform":{"type":"scalar"},"locs":[{"a":187,"b":191}]}],"statement":"INSERT INTO workouts (user_id, start_date, calories_burned, workout_type, duration, distance, unit)\nVALUES (:userId!, :startDate!, :caloriesBurned!, :workoutType!, :duration!, :distance, :unit)\nON CONFLICT DO NOTHING"};
 
 /**
  * Query generated from SQL:
  * ```
  * INSERT INTO workouts (user_id, start_date, calories_burned, workout_type, duration, distance, unit)
  * VALUES (:userId!, :startDate!, :caloriesBurned!, :workoutType!, :duration!, :distance, :unit)
- * ON CONFLICT (user_id, start_date, workout_type) DO NOTHING
+ * ON CONFLICT DO NOTHING
  * ```
  */
 export function insertWorkout(params: IInsertWorkoutParams): Promise<Array<IInsertWorkoutResult>> {
@@ -659,8 +659,10 @@ export interface IGetWorkoutsForUserResult {
   distance: number | null;
   duration: number;
   start_date: Date;
+  start_time: Date | null;
   unit: number | null;
   user_id: Buffer;
+  workout_id: string;
   workout_type: number;
 }
 

@@ -7,6 +7,7 @@ import { handleError } from '../utilities/errorHelpers';
 import FWFErrorCodes from '../utilities/enums/FWFErrorCodes';
 import * as UserQueries from '../sql/users.queries';
 import { convertUserIdToBuffer } from '../utilities/userHelpers';
+import { shouldKeepStoredSubscription } from '../utilities/subscriptionHelpers';
 
 const expectedProductId = process.env.FWF_PRO_SUBSCRIPTION_PRODUCT_ID ?? 'com.danoconnor.FitWithFriends.pro.monthly';
 const expectedBundleId = 'com.danoconnor.FitWithFriends';
@@ -37,6 +38,13 @@ router.post('/validateTransaction', async function (req, res) {
     const userIdBuffer = convertUserIdToBuffer(userId);
 
     try {
+        const [storedSubscription] = await UserQueries.getUserSubscriptionInfo({ userId: userIdBuffer });
+        if (shouldKeepStoredSubscription(storedSubscription, transactionPayload)) {
+            console.log(`Kept the current subscription for user ${userId} instead of a ${transactionPayload.environment} one`);
+            res.json({ isPro: true, maxActiveCompetitions: 10 });
+            return;
+        }
+
         await UserQueries.updateUserSubscriptionInfo({
             userId: userIdBuffer,
             isPro: true,

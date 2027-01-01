@@ -13,6 +13,8 @@ import * as UserHelpers from '../utilities/userHelpers';
 import { getCompetitionStandings, validateScoringRulesInput } from '../utilities/competitionStandingsHelper';
 import { isWithinNotificationWindow, isValidTimeZone } from '../utilities/timezoneHelpers';
 import * as cryptoHelpers from '../utilities/cryptoHelpers';
+import { saveWorkouts } from '../utilities/workoutStorage';
+import { WorkoutToSave } from '../utilities/workoutMatching';
 import { getBotDayPlan, getBotActivityAt, getBotRoster, getEasternDateAndHour, dateOnlyToUtcMidnight, UNIT_MILE } from '../utilities/botActivitySimulator';
 
 // Competitions stay eligible for end-of-competition notifications for a few days
@@ -573,15 +575,7 @@ async function seedBotActivityData(now: Date): Promise<string> {
         distanceWalkingRunningMeters: number;
         flightsClimbed: number;
     }[] = [];
-    const workoutsToInsert: {
-        userId: Buffer;
-        startDate: Date;
-        caloriesBurned: number;
-        workoutType: number;
-        duration: number;
-        distance: number | null;
-        unit: number | null;
-    }[] = [];
+    const workoutsByBot: { userId: Buffer; workouts: WorkoutToSave[] }[] = [];
 
     for (const bot of botUsers) {
         const userId = UserHelpers.convertUserIdToBuffer(bot.userId);
@@ -602,23 +596,25 @@ async function seedBotActivityData(now: Date): Promise<string> {
         });
 
         // Workouts only show up once they're finished, like a real watch sync.
-        // workouts.start_date is a DATE; anchor at midday UTC so it stays on the Eastern date.
-        for (const workout of snapshot.completedWorkouts) {
-            workoutsToInsert.push({
-                userId,
+        // Bots do at most one workout of each type per day, so a fixed start time (around midday
+        // Eastern) still tells their workouts apart.
+        workoutsByBot.push({
+            userId,
+            workouts: snapshot.completedWorkouts.map(workout => ({
                 startDate: new Date(`${dateStr}T16:00:00.000Z`),
+                day: dateStr,
                 caloriesBurned: workout.caloriesBurned,
                 workoutType: workout.workoutType,
                 duration: workout.durationSecs,
                 distance: workout.distanceMiles,
                 unit: workout.distanceMiles === null ? null : UNIT_MILE,
-            });
-        }
+            })),
+        });
     }
 
     await ActivityDataQueries.insertActivitySummaries({ summaries });
-    if (workoutsToInsert.length > 0) {
-        await ActivityDataQueries.insertWorkouts({ workouts: workoutsToInsert });
+    for (const { userId, workouts } of workoutsByBot) {
+        await saveWorkouts(userId, workouts);
     }
 
     return `Seeded activity data for ${botUsers.length} bot users`;

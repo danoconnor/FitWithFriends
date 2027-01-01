@@ -30,7 +30,7 @@ ON CONFLICT (user_id, date) DO UPDATE SET calories_burned = EXCLUDED.calories_bu
 /* @name InsertWorkout */
 INSERT INTO workouts (user_id, start_date, calories_burned, workout_type, duration, distance, unit)
 VALUES (:userId!, :startDate!, :caloriesBurned!, :workoutType!, :duration!, :distance, :unit)
-ON CONFLICT (user_id, start_date, workout_type) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 /* @name CreateCompetition */
 INSERT INTO competitions (start_date, end_date, display_name, admin_user_id, access_token, iana_timezone, competition_id, scoring_rules)

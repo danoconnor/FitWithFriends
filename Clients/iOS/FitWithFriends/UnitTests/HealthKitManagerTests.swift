@@ -472,4 +472,109 @@ final class HealthKitManagerTests: XCTestCase {
         XCTAssertEqual(todaySummary?.stepCount, expectedStepCount,
                        "Step count should be attributed to today, not a future date")
     }
+
+    // MARK: Workout distance
+
+    /// Foundation also has a type named Unit
+    private typealias WorkoutUnit = Fit_with_Friends.Unit
+
+    private func miles(_ value: Double) -> HKQuantity {
+        HKQuantity(unit: .mile(), doubleValue: value)
+    }
+
+    private func recordedDistance(_ activityType: HKWorkoutActivityType,
+                                  total: HKQuantity? = nil,
+                                  sums: [HKQuantityTypeIdentifier: HKQuantity] = [:]) -> (distance: Double?, unit: WorkoutUnit) {
+        WorkoutSampleDTO.recordedDistance(activityType: activityType,
+                                          totalDistance: total,
+                                          sumForType: { sums[HKQuantityTypeIdentifier(rawValue: $0.identifier)] })
+    }
+
+    func test_workoutDistance_hiitWithTotalDistance() {
+        let result = recordedDistance(.highIntensityIntervalTraining, total: miles(2.4))
+        XCTAssertEqual(result.distance ?? 0, 2.4, accuracy: 0.0001)
+        XCTAssertEqual(result.unit, .mile)
+    }
+
+    func test_workoutDistance_hiitWithOnlyDistanceSamples() {
+        let result = recordedDistance(.highIntensityIntervalTraining, sums: [
+            .distanceWalkingRunning: HKQuantity(unit: .meter(), doubleValue: 1609.344)
+        ])
+        XCTAssertEqual(result.distance ?? 0, 1, accuracy: 0.0001)
+        XCTAssertEqual(result.unit, .mile)
+    }
+
+    func test_workoutDistance_hiitWithoutDistance() {
+        // The backend requires distance and unit to both be missing. Flights don't count as distance.
+        for total in [nil, miles(0)] {
+            let result = recordedDistance(.highIntensityIntervalTraining, total: total, sums: [
+                .flightsClimbed: HKQuantity(unit: .count(), doubleValue: 4)
+            ])
+            XCTAssertNil(result.distance)
+            XCTAssertEqual(result.unit, WorkoutUnit.none)
+        }
+    }
+
+    func test_workoutDistance_totalAndSamplesAreNotCountedTwice() {
+        let result = recordedDistance(.running, total: miles(3.1), sums: [.distanceWalkingRunning: miles(3.1)])
+        XCTAssertEqual(result.distance ?? 0, 3.1, accuracy: 0.0001)
+        XCTAssertEqual(result.unit, .mile)
+    }
+
+    func test_workoutDistance_differentKindsOfDistanceAddUp() {
+        let result = recordedDistance(.mixedCardio, sums: [.distanceWalkingRunning: miles(1.5), .distanceRowing: miles(0.5)])
+        XCTAssertEqual(result.distance ?? 0, 2, accuracy: 0.0001)
+        XCTAssertEqual(result.unit, .mile)
+    }
+
+    func test_workoutDistance_typesThatAlreadyReportedDistance() {
+        let activityTypes: [HKWorkoutActivityType] = [
+            .crossCountrySkiing, .cycling, .elliptical, .hiking, .paddleSports,
+            .rowing, .running, .swimming, .walking, .swimBikeRun
+        ]
+        for activityType in activityTypes {
+            let result = recordedDistance(activityType, total: miles(5.25))
+            XCTAssertEqual(result.distance ?? 0, 5.25, accuracy: 0.0001, "Activity type \(activityType.rawValue)")
+            XCTAssertEqual(result.unit, .mile, "Activity type \(activityType.rawValue)")
+        }
+    }
+
+    func test_workoutDistance_stairs() {
+        let flights = HKQuantity(unit: .count(), doubleValue: 12)
+        for activityType in [HKWorkoutActivityType.stairs, .stairClimbing] {
+            let withoutDistance = recordedDistance(activityType, sums: [.flightsClimbed: flights])
+            XCTAssertEqual(withoutDistance.distance, 12)
+            XCTAssertEqual(withoutDistance.unit, .count)
+
+            let withDistance = recordedDistance(activityType, sums: [.flightsClimbed: flights, .distanceWalkingRunning: miles(0.8)])
+            XCTAssertEqual(withDistance.distance ?? 0, 0.8, accuracy: 0.0001)
+            XCTAssertEqual(withDistance.unit, .mile)
+        }
+    }
+
+    /// Goes through real HKWorkouts. HealthKit ignores the total given to a HIIT workout, so HIIT distance
+    /// can only come from attached samples, which need a Health store. The tests above cover those.
+    func test_workoutDistance_fromHealthKitWorkout() {
+        let end = Date()
+        let start = end.addingTimeInterval(-30 * 60)
+
+        for activityType in [HKWorkoutActivityType.running, .cycling] {
+            let sample = WorkoutSampleDTO(workout: HKWorkout(activityType: activityType,
+                                                             start: start,
+                                                             end: end,
+                                                             duration: 30 * 60,
+                                                             totalEnergyBurned: nil,
+                                                             totalDistance: miles(2),
+                                                             metadata: nil))
+            XCTAssertEqual(sample.activityType, activityType)
+            XCTAssertEqual(sample.distance ?? 0, 2, accuracy: 0.0001, "Activity type \(activityType.rawValue)")
+            XCTAssertEqual(sample.unit, .mile, "Activity type \(activityType.rawValue)")
+        }
+
+        let withoutDistance = WorkoutSampleDTO(workout: HKWorkout(activityType: .highIntensityIntervalTraining,
+                                                                  start: start,
+                                                                  end: end))
+        XCTAssertNil(withoutDistance.distance)
+        XCTAssertEqual(withoutDistance.unit, WorkoutUnit.none)
+    }
 }
