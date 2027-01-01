@@ -42,4 +42,30 @@ final class HomeScreenTests: FWFUITestBase {
 
         takeScreenshot(name: "03_HomeScreen_Empty")
     }
+
+    func testHomeScreenWithoutConnection() throws {
+        try createTestCompetition(name: "Offline Competition")
+
+        launchApp(loggedIn: true, offlineAtLaunch: true)
+
+        // The error shows instead of the empty state, since we don't know what the user is in
+        let errorTitle = app.staticTexts["Can't connect"]
+        XCTAssertTrue(homeScreen.waitForExistence(timeout: 10))
+        XCTAssertTrue(errorTitle.waitForExistence(timeout: 15))
+        XCTAssertFalse(app.staticTexts["No competitions yet"].exists)
+        takeScreenshot(name: "HomeScreen_CantConnect")
+
+        // Trying again while still offline comes back to the error
+        let retryButton = app.buttons["retryLoadingCompetitionsButton"]
+        retryButton.tap()
+        XCTAssertTrue(errorTitle.waitForExistence(timeout: 15))
+        XCTAssertFalse(app.staticTexts["No competitions yet"].exists)
+
+        // Trying again once the connection is back loads the competition
+        restoreConnection()
+        retryButton.tap()
+        XCTAssertTrue(app.staticTexts["Offline Competition"].waitForExistence(timeout: 15))
+        XCTAssertFalse(errorTitle.exists)
+        takeScreenshot(name: "HomeScreen_Reconnected")
+    }
 }

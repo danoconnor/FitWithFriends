@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import os
 
 public class MockHttpConnector: IHttpConnector {
     public init() {}
@@ -37,3 +38,42 @@ public class MockHttpConnector: IHttpConnector {
         }
     }
 }
+
+#if DEBUG
+
+/// Used by UI tests to launch the app without a connection. Every request fails the way it does
+/// in Airplane Mode until the test posts `connectionRestoredNotification`; after that, requests
+/// go through to the backend.
+final class OfflineAtLaunchHttpConnector: HttpConnector {
+    /// Darwin notification, so the test runner (a separate process) can post it.
+    /// Keep in sync with FWFUITestBase and WatchUITestBase.
+    static let connectionRestoredNotification = "com.danoconnor.FitWithFriends.uitesting.connectionRestored"
+
+    private static let isConnected = OSAllocatedUnfairLock(initialState: false)
+
+    override init() {
+        super.init()
+
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            nil,
+            { _, _, _, _, _ in OfflineAtLaunchHttpConnector.isConnected.withLock { $0 = true } },
+            Self.connectionRestoredNotification as CFString,
+            nil,
+            .deliverImmediately
+        )
+    }
+
+    override func makeRequest<T: Decodable>(url: String,
+                                            headers: [String: String]? = nil,
+                                            body: Encodable? = nil,
+                                            method: HttpMethod) async throws -> T {
+        guard Self.isConnected.withLock({ $0 }) else {
+            throw URLError(.notConnectedToInternet)
+        }
+
+        return try await super.makeRequest(url: url, headers: headers, body: body, method: method)
+    }
+}
+
+#endif

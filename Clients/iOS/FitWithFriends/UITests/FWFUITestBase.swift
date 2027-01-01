@@ -66,12 +66,18 @@ class FWFUITestBase: XCTestCase {
     ///     `"failure"` to have the mock Apple auth immediately resolve instead of staying in progress.
     ///   - showFirstLaunchScreen: If true, do NOT suppress the first-launch welcome sheet.
     ///     Defaults to false so the sheet never blocks unrelated tests.
-    func launchApp(loggedIn: Bool = true, loginOutcome: String? = nil, showFirstLaunchScreen: Bool = false, isPro: Bool = false) {
+    ///   - offlineAtLaunch: If true, the app's requests fail as if there's no connection until
+    ///     the test calls `restoreConnection()`.
+    func launchApp(loggedIn: Bool = true, loginOutcome: String? = nil, showFirstLaunchScreen: Bool = false, isPro: Bool = false, offlineAtLaunch: Bool = false) {
         app = XCUIApplication()
         app.launchEnvironment["FWF_UI_TESTING"] = "1"
 
         if isPro {
             app.launchEnvironment["FWF_UI_TEST_IS_PRO"] = "1"
+        }
+
+        if offlineAtLaunch {
+            app.launchEnvironment["FWF_UI_TEST_OFFLINE_AT_LAUNCH"] = "1"
         }
 
         if showFirstLaunchScreen {
@@ -102,6 +108,18 @@ class FWFUITestBase: XCTestCase {
 
         setupSnapshot(app)
         app.launch()
+    }
+
+    /// Let requests through again after launching with `offlineAtLaunch`.
+    /// Keep the name in sync with OfflineAtLaunchHttpConnector in the app.
+    func restoreConnection() {
+        CFNotificationCenterPostNotification(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            CFNotificationName("com.danoconnor.FitWithFriends.uitesting.connectionRestored" as CFString),
+            nil,
+            nil,
+            true
+        )
     }
 
     // MARK: - Screenshot Helpers

@@ -98,7 +98,7 @@ class UITestingObjectGraph: IObjectGraph {
         healthKitManager = mockHealthKit
 
         // Real HTTP connector for backend communication
-        httpConnector = HttpConnector()
+        httpConnector = env["FWF_UI_TEST_OFFLINE_AT_LAUNCH"] == "1" ? OfflineAtLaunchHttpConnector() : HttpConnector()
 
         // Real services wired to Docker backend
         activityDataService = ActivityDataService(httpConnector: httpConnector, serverEnvironmentManager: serverEnvironmentManager, tokenManager: tokenManager)

@@ -2,8 +2,8 @@
 //  WatchHomeScreenTests.swift
 //  FitWithFriends Watch App UITests
 //
-//  Tests for the Watch app's root screen states: signed out, no competitions,
-//  and competition cards.
+//  Tests for the Watch app's root screen states: signed out, no connection,
+//  no competitions, and competition cards.
 //
 
 import XCTest
@@ -27,6 +27,33 @@ final class WatchHomeScreenTests: WatchUITestBase {
         XCTAssertTrue(noCompText.waitForExistence(timeout: 30))
 
         takeScreenshot(name: "Watch_NoCompetitions")
+    }
+
+    func testWithoutConnection() throws {
+        try createTestCompetition(name: "Offline Competition")
+
+        launchApp(loggedIn: true, offlineAtLaunch: true)
+
+        // The error shows instead of "No competitions", since we don't know what the user is in
+        let errorTitle = app.staticTexts["Can't connect"]
+        XCTAssertTrue(errorTitle.waitForExistence(timeout: 30))
+        XCTAssertFalse(app.staticTexts["No competitions"].exists)
+        takeScreenshot(name: "Watch_CantConnect")
+
+        // Trying again while still offline comes back to the error
+        let retryButton = app.buttons["retryLoadingCompetitionsButton"]
+        if !retryButton.isHittable { app.swipeUp() }
+        retryButton.tap()
+        XCTAssertTrue(errorTitle.waitForExistence(timeout: 30))
+        XCTAssertFalse(app.staticTexts["No competitions"].exists)
+
+        // Trying again once the connection is back loads the competition
+        restoreConnection()
+        if !retryButton.isHittable { app.swipeUp() }
+        retryButton.tap()
+        XCTAssertTrue(competitionCard(named: "Offline Competition").waitForExistence(timeout: 30))
+        XCTAssertFalse(errorTitle.exists)
+        takeScreenshot(name: "Watch_Reconnected")
     }
 
     func testCompetitionCardDisplayed() throws {

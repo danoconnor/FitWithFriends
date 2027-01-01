@@ -14,6 +14,7 @@ class CompetitionsPagerViewModel: ObservableObject {
     enum DisplayState: Equatable {
         case loading
         case signedOut
+        case loadFailed
         case noCompetitions
         case competitions([CompetitionOverview])
     }
@@ -23,7 +24,7 @@ class CompetitionsPagerViewModel: ObservableObject {
     private let authenticationManager: IAuthenticationManager
     private let competitionManager: ICompetitionManager
     private var cancellables = Set<AnyCancellable>()
-    private var hasReceivedData = false
+    private var overviewsLoadState: OverviewsLoadState = .loading
 
     init(authenticationManager: IAuthenticationManager,
          competitionManager: ICompetitionManager) {
@@ -37,14 +38,14 @@ class CompetitionsPagerViewModel: ObservableObject {
             }
             .store(in: &cancellables)
 
-        // isLoadingOverviewsPublisher is @Published and replays its current value to late
-        // subscribers, so hasReceivedData is set correctly even if the first fetch completed
+        // overviewsLoadStatePublisher is @Published and replays its current value to late
+        // subscribers, so overviewsLoadState is set correctly even if the first fetch completed
         // before this ViewModel was created.
-        competitionManager.isLoadingOverviewsPublisher
+        competitionManager.overviewsLoadStatePublisher
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] isLoading in
-                guard let self, !isLoading else { return }
-                self.hasReceivedData = true
+            .sink { [weak self] newValue in
+                guard let self else { return }
+                self.overviewsLoadState = newValue
                 self.recomputeDisplayState(loginState: authenticationManager.loginState)
             }
             .store(in: &cancellables)
@@ -61,16 +62,19 @@ class CompetitionsPagerViewModel: ObservableObject {
             // On the Watch there is no first-launch flow. Treat this as signed-out.
             displayState = .signedOut
         case .loggedIn:
-            if !hasReceivedData {
+            if overviewsLoadState == .loading {
                 displayState = .loading
                 return
             }
 
+            // Competitions we already have stay on screen, even if the latest refresh failed
             let sorted = Self.sortCompetitionsForDisplay(Array(competitionManager.competitionOverviews.values))
-            if sorted.isEmpty {
-                displayState = .noCompetitions
-            } else {
+            if !sorted.isEmpty {
                 displayState = .competitions(sorted)
+            } else if overviewsLoadState == .failed {
+                displayState = .loadFailed
+            } else {
+                displayState = .noCompetitions
             }
         }
     }

@@ -159,4 +159,139 @@ final class CompetitionManagerTests: XCTestCase {
             errorHandler(error)
         }
     }
+
+    // MARK: - Load state
+
+    /// Signs in and has the service return one overview for every ID in `competitionIds`.
+    private func arrangeCompetitions(_ competitionIds: [UUID], name: String = "Mock Competition") {
+        mockAuthenticationManager.loggedInUserId = "mockUserId"
+        mockCompetitionService.return_getUsersCompetitions = competitionIds
+        mockCompetitionService.return_getCompetitionOverview = CompetitionOverview(name: name, start: Date(), end: Date())
+    }
+
+    func test_overviewsLoadState_beforeFirstLoad_isLoading() {
+        XCTAssertEqual(competitionManager.overviewsLoadState, .loading)
+    }
+
+    func test_refreshCompetitionOverviews_whenUserHasNoCompetitions_isLoaded() async {
+        arrangeCompetitions([])
+
+        await competitionManager.refreshCompetitionOverviews()
+
+        XCTAssertEqual(competitionManager.overviewsLoadState, .loaded)
+        XCTAssertTrue(competitionManager.competitionOverviews.isEmpty)
+    }
+
+    func test_refreshCompetitionOverviews_whenListRequestFails_isFailed() async {
+        arrangeCompetitions([])
+        mockCompetitionService.return_getUsersCompetitions = nil
+
+        await competitionManager.refreshCompetitionOverviews()
+
+        XCTAssertEqual(competitionManager.overviewsLoadState, .failed)
+        XCTAssertTrue(competitionManager.competitionOverviews.isEmpty)
+    }
+
+    func test_refreshCompetitionOverviews_whenEveryOverviewFails_isFailed() async {
+        arrangeCompetitions([UUID(), UUID()])
+        mockCompetitionService.return_getCompetitionOverview = nil
+
+        await competitionManager.refreshCompetitionOverviews()
+
+        XCTAssertEqual(competitionManager.overviewsLoadState, .failed,
+                       "The user is in competitions, so this must not look like having none")
+        XCTAssertTrue(competitionManager.competitionOverviews.isEmpty)
+    }
+
+    func test_refreshCompetitionOverviews_whenListRequestFailsAfterSuccess_keepsOverviews() async {
+        let competitionId = UUID()
+        arrangeCompetitions([competitionId])
+        await competitionManager.refreshCompetitionOverviews()
+        XCTAssertEqual(competitionManager.overviewsLoadState, .loaded)
+
+        mockCompetitionService.return_getUsersCompetitions = nil
+        await competitionManager.refreshCompetitionOverviews()
+
+        XCTAssertEqual(competitionManager.overviewsLoadState, .failed)
+        XCTAssertEqual(Array(competitionManager.competitionOverviews.keys), [competitionId])
+    }
+
+    func test_refreshCompetitionOverviews_whenEveryOverviewFailsAfterSuccess_keepsOverviews() async {
+        let competitionId = UUID()
+        arrangeCompetitions([competitionId])
+        await competitionManager.refreshCompetitionOverviews()
+
+        mockCompetitionService.return_getCompetitionOverview = nil
+        await competitionManager.refreshCompetitionOverviews()
+
+        XCTAssertEqual(competitionManager.overviewsLoadState, .failed)
+        XCTAssertEqual(Array(competitionManager.competitionOverviews.keys), [competitionId])
+    }
+
+    func test_refreshCompetitionOverviews_whenOneOverviewFails_keepsLastKnownOverviewForIt() async {
+        let refreshedId = UUID()
+        let failingId = UUID()
+        let leftId = UUID()
+        arrangeCompetitions([refreshedId, failingId, leftId], name: "Old")
+        await competitionManager.refreshCompetitionOverviews()
+
+        arrangeCompetitions([refreshedId, failingId], name: "New")
+        mockCompetitionService.failingCompetitionOverviewIds = [failingId]
+        await competitionManager.refreshCompetitionOverviews()
+
+        XCTAssertEqual(competitionManager.overviewsLoadState, .loaded)
+        XCTAssertEqual(competitionManager.competitionOverviews[refreshedId]?.competitionName, "New")
+        XCTAssertEqual(competitionManager.competitionOverviews[failingId]?.competitionName, "Old")
+        XCTAssertNil(competitionManager.competitionOverviews[leftId], "The user is no longer in this competition")
+    }
+
+    func test_refreshCompetitionOverviews_retryAfterFailure_showsLoadingThenLoaded() async {
+        arrangeCompetitions([UUID()])
+        mockCompetitionService.return_getUsersCompetitions = nil
+        await competitionManager.refreshCompetitionOverviews()
+
+        var states = [OverviewsLoadState]()
+        competitionManager.overviewsLoadStatePublisher.sink { states.append($0) }.store(in: &cancellables)
+        mockCompetitionService.return_getUsersCompetitions = [UUID()]
+        await competitionManager.refreshCompetitionOverviews()
+
+        XCTAssertEqual(states, [.failed, .loading, .loaded])
+        XCTAssertEqual(competitionManager.competitionOverviews.count, 1)
+    }
+
+    func test_refreshCompetitionOverviews_afterSuccess_doesNotGoBackToLoading() async {
+        arrangeCompetitions([])
+        await competitionManager.refreshCompetitionOverviews()
+
+        var states = [OverviewsLoadState]()
+        competitionManager.overviewsLoadStatePublisher.sink { states.append($0) }.store(in: &cancellables)
+        await competitionManager.refreshCompetitionOverviews()
+
+        XCTAssertFalse(states.contains(.loading), "A background refresh shouldn't bring the spinner back")
+    }
+
+    @MainActor
+    func test_logout_clearsCompetitionsAndLoadState() async {
+        arrangeCompetitions([UUID()])
+        await competitionManager.refreshCompetitionOverviews()
+        XCTAssertFalse(competitionManager.competitionOverviews.isEmpty)
+
+        mockAuthenticationManager.logout()
+
+        XCTAssertTrue(competitionManager.competitionOverviews.isEmpty)
+        XCTAssertEqual(competitionManager.overviewsLoadState, .loading,
+                       "The next person to sign in should see loading, not the last person's result")
+    }
+
+    func test_refreshCompetitionOverviews_whenUserLogsOutMeanwhile_ignoresResult() async {
+        arrangeCompetitions([UUID()])
+        mockCompetitionService.during_getUsersCompetitions = { [mockAuthenticationManager] in
+            mockAuthenticationManager?.loggedInUserId = nil
+        }
+
+        await competitionManager.refreshCompetitionOverviews()
+
+        XCTAssertTrue(competitionManager.competitionOverviews.isEmpty)
+        XCTAssertEqual(competitionManager.overviewsLoadState, .loading)
+    }
 }

@@ -1,6 +1,17 @@
 import Combine
 import Foundation
 
+/// Where the latest load of the user's competitions stands.
+enum OverviewsLoadState: Equatable {
+    /// The first load, or a retry after a failure that left nothing to show, is in flight.
+    case loading
+    /// The latest load succeeded. If there are no overviews, the user has no competitions.
+    case loaded
+    /// The latest load failed. Any overviews still held are from an earlier load. If there
+    /// are none, we don't know whether the user has competitions.
+    case failed
+}
+
 /**
  A protocol defining the interface for managing competitions.
  */
@@ -11,11 +22,11 @@ protocol ICompetitionManager: AnyObject {
     /// A publisher for changes to the competitionOverviews
     var competitionOverviewsPublisher: Published<[UUID: CompetitionOverview]>.Publisher { get }
 
-    /// True while the first competition overview fetch is still in flight; false once any
-    /// fetch completes (success or error). Unlike a PassthroughSubject, this @Published value
-    /// replays to late subscribers, so ViewModels that subscribe after the fetch already
-    /// finished still see the correct state.
-    var isLoadingOverviewsPublisher: Published<Bool>.Publisher { get }
+    /// How the latest load of the competition overviews went. Updated after the overviews
+    /// themselves. Unlike a PassthroughSubject, this @Published value replays to late
+    /// subscribers, so ViewModels that subscribe after the fetch already finished still see
+    /// the correct state.
+    var overviewsLoadStatePublisher: Published<OverviewsLoadState>.Publisher { get }
 
     /// Creates a new competition with the specified start date, end date, and name.
     /// - Parameters:

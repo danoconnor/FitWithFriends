@@ -44,10 +44,17 @@ class WatchUITestBase: XCTestCase {
     // MARK: - App Launch Helpers
 
     /// Launch the Watch app in UI testing mode.
-    /// - Parameter loggedIn: If true, inject access token so the app starts in logged-in state.
-    func launchApp(loggedIn: Bool = true) {
+    /// - Parameters:
+    ///   - loggedIn: If true, inject access token so the app starts in logged-in state.
+    ///   - offlineAtLaunch: If true, the app's requests fail as if there's no connection until
+    ///     the test calls `restoreConnection()`.
+    func launchApp(loggedIn: Bool = true, offlineAtLaunch: Bool = false) {
         app = XCUIApplication()
         app.launchEnvironment["FWF_UI_TESTING"] = "1"
+
+        if offlineAtLaunch {
+            app.launchEnvironment["FWF_UI_TEST_OFFLINE_AT_LAUNCH"] = "1"
+        }
 
         if loggedIn, let accessToken, let accessTokenExpiry, let refreshToken, let userId {
             app.launchEnvironment["FWF_UI_TEST_ACCESS_TOKEN"] = accessToken
@@ -57,6 +64,18 @@ class WatchUITestBase: XCTestCase {
         }
 
         app.launch()
+    }
+
+    /// Let requests through again after launching with `offlineAtLaunch`.
+    /// Keep the name in sync with OfflineAtLaunchHttpConnector in the app.
+    func restoreConnection() {
+        CFNotificationCenterPostNotification(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            CFNotificationName("com.danoconnor.FitWithFriends.uitesting.connectionRestored" as CFString),
+            nil,
+            nil,
+            true
+        )
     }
 
     // MARK: - Element Query Helpers

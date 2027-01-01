@@ -16,7 +16,7 @@ class UITestingWatchObjectGraph: WatchObjectGraph {
         let env = ProcessInfo.processInfo.environment
 
         let keychainUtilities = MockKeychainUtilities()
-        let httpConnector = HttpConnector()
+        let httpConnector = env["FWF_UI_TEST_OFFLINE_AT_LAUNCH"] == "1" ? OfflineAtLaunchHttpConnector() : HttpConnector()
 
         let mockServerEnv = MockServerEnvironmentManager()
         mockServerEnv.baseUrl = "http://localhost:3000"

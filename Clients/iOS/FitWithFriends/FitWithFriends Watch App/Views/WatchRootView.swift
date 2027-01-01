@@ -46,6 +46,10 @@ struct WatchRootView: View {
                 .accessibilityIdentifier("loadingView")
         case .signedOut:
             SignedOutView()
+        case .loadFailed:
+            CompetitionsLoadFailedView(onRetry: {
+                Task { await forceRefresh() }
+            })
         case .noCompetitions:
             NoCompetitionsView()
         case let .competitions(overviews):
