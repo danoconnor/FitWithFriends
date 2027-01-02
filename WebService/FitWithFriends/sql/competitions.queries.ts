@@ -222,38 +222,6 @@ export function getCompetitionAdminDetails(params: IGetCompetitionAdminDetailsPa
 }
 
 
-/** 'GetNumUsersInCompetition' parameters type */
-export interface IGetNumUsersInCompetitionParams {
-  competitionId: string;
-}
-
-/** 'GetNumUsersInCompetition' return type */
-export interface IGetNumUsersInCompetitionResult {
-  count: number | null;
-}
-
-/** 'GetNumUsersInCompetition' query type */
-export interface IGetNumUsersInCompetitionQuery {
-  params: IGetNumUsersInCompetitionParams;
-  result: IGetNumUsersInCompetitionResult;
-}
-
-const getNumUsersInCompetitionIR: any = {"usedParamSet":{"competitionId":true},"params":[{"name":"competitionId","required":true,"transform":{"type":"scalar"},"locs":[{"a":78,"b":92}]}],"statement":"SELECT count(user_id)::INTEGER FROM users_competitions WHERE competition_id = :competitionId!"};
-
-/**
- * Query generated from SQL:
- * ```
- * SELECT count(user_id)::INTEGER FROM users_competitions WHERE competition_id = :competitionId!
- * ```
- */
-export function getNumUsersInCompetition(params: IGetNumUsersInCompetitionParams): Promise<Array<IGetNumUsersInCompetitionResult>> {
-  return import('@pgtyped/runtime').then(pgtyped => {
-    const getNumUsersInCompetition = new pgtyped.PreparedQuery<IGetNumUsersInCompetitionParams,IGetNumUsersInCompetitionResult>(getNumUsersInCompetitionIR);
-    return getNumUsersInCompetition.run(params, DatabaseConnectionPool);
-  });
-}
-
-
 /** 'GetCompetitionDescriptionDetails' parameters type */
 export interface IGetCompetitionDescriptionDetailsParams {
   competitionAccessToken: string;

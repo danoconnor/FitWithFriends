@@ -20,9 +20,6 @@ SELECT start_date, end_date, display_name, admin_user_id, iana_timezone, competi
 /* @name GetCompetitionAdminDetails */
 SELECT start_date, end_date, display_name, admin_user_id, access_token, iana_timezone, competition_id, scoring_rules FROM competitions WHERE competition_id = :competitionId! AND admin_user_id = :adminUserId!;
 
-/* @name GetNumUsersInCompetition */
-SELECT count(user_id)::INTEGER FROM users_competitions WHERE competition_id = :competitionId!;
-
 /* @name GetCompetitionDescriptionDetails */
 /* Returns some details about the competition, authenticated by the client providing the competition's access token */
 SELECT start_date, end_date, display_name, admin_user_id FROM competitions WHERE competition_id = :competitionId! AND access_token = :competitionAccessToken!;
