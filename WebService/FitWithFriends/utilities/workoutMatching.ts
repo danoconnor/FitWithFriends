@@ -9,7 +9,7 @@
 
 export interface WorkoutToSave {
     startDate: Date;
-    /** The day it counts toward, as YYYY-MM-DD: the date where the person was (see getLocalDay) */
+    /** The day it counts toward, as YYYY-MM-DD: the date where the person was (see getLocalDay in localDay.ts) */
     day: string;
     caloriesBurned: number;
     workoutType: number;
@@ -41,19 +41,6 @@ export interface WorkoutChanges {
 // Durations are rounded to the second, so a workout started right after another one can look
 // like it overlaps it by up to a second.
 const OVERLAP_TOLERANCE_MS = 1000;
-
-/**
- * The calendar day a workout counts toward: the date on the person's own clock when it started.
- *
- * The app sends start times in the phone's time zone, e.g. "2026-12-29T19:30:00.000-0500", so
- * the offset in the text says which day it was there. A Date alone has lost that. Text without
- * an offset doesn't say where the person was, so it gets the UTC day.
- */
-export function getLocalDay(startDateText: string, startDate: Date): string {
-    const offset = /T.*([+-])(\d{2}):?(\d{2})$/.exec(startDateText);
-    const offsetMinutes = offset ? (offset[1] === '-' ? -1 : 1) * (Number(offset[2]) * 60 + Number(offset[3])) : 0;
-    return new Date(startDate.getTime() + offsetMinutes * 60 * 1000).toISOString().split('T')[0];
-}
 
 /**
  * The calendar day in the server's time zone. Every workout saved without a start time was filed

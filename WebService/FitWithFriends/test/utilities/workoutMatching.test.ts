@@ -1,4 +1,5 @@
-import { getLocalDay, getServerDay, planWorkoutChanges, SavedWorkout, WorkoutToSave } from '../../utilities/workoutMatching';
+import { getServerDay, planWorkoutChanges, SavedWorkout, WorkoutToSave } from '../../utilities/workoutMatching';
+import { getLocalDay } from '../../utilities/localDay';
 
 const RUNNING = 37;
 const WALKING = 52;
@@ -14,28 +15,6 @@ function savedCopy(w: WorkoutToSave, overrides: Partial<SavedWorkout> = {}): Sav
         caloriesBurned: w.caloriesBurned, workoutType: w.workoutType, duration: w.duration, ...overrides,
     };
 }
-
-describe('getLocalDay', () => {
-    test.each([
-        ['evening in New York', '2026-12-29T19:30:00.000-0500', '2026-12-29'],
-        ['last minute of the day in New York', '2026-12-29T23:59:59.999-0500', '2026-12-29'],
-        ['first minute of the day in New York', '2026-12-30T00:00:00.000-0500', '2026-12-30'],
-        ['summer evening in New York', '2026-07-04T20:15:00.000-0400', '2026-07-04'],
-        ['before the clocks go back', '2026-11-01T01:30:00.000-0400', '2026-11-01'],
-        ['evening after the clocks go back', '2026-11-01T19:30:00.000-0500', '2026-11-01'],
-        ['afternoon in Honolulu', '2026-12-29T14:30:00.000-1000', '2026-12-29'],
-        ['just after midnight in Berlin', '2026-12-29T00:30:00.000+0100', '2026-12-29'],
-        ['early morning in India', '2026-12-29T05:00:00.000+0530', '2026-12-29'],
-        ['morning in Kiribati, a day ahead of UTC', '2026-12-29T09:00:00.000+1400', '2026-12-29'],
-        ['New Year\'s Eve', '2026-12-31T21:00:00.000-0800', '2026-12-31'],
-        ['London in winter', '2026-12-29T23:30:00.000+0000', '2026-12-29'],
-        ['offset with a colon', '2026-12-29T19:30:00-05:00', '2026-12-29'],
-        ['no offset: the UTC day', '2026-12-30T00:30:00.000Z', '2026-12-30'],
-        ['only a date', '2026-12-29', '2026-12-29'],
-    ])('%s', (_name, text, expected) => {
-        expect(getLocalDay(text, new Date(text))).toBe(expected);
-    });
-});
 
 describe('planWorkoutChanges', () => {
     const morning = workout('2026-12-28T15:00:00.000Z');
