@@ -89,6 +89,15 @@ final class HomeRedesignViewModelTests: XCTestCase {
         XCTAssertEqual(ids, ["move", "exercise", "stand"])
     }
 
+    func test_todayRingsProgress_readsTheRings() {
+        let vm = makeHomepage()
+        vm.todayActivitySummary = nil
+        XCTAssertEqual(vm.todayRingsProgress, "")
+
+        vm.todayActivitySummary = makeSummary(cal: 250, calGoal: 500, ex: 35, exGoal: 30, st: 6, stGoal: 12)
+        XCTAssertEqual(vm.todayRingsProgress, "Move 250 of 500 cal, Exercise 35 of 30 min, Stand 6 of 12 hr")
+    }
+
     // MARK: - firstName
 
     func test_firstName_pullsFromUserRowInCompetition() {
