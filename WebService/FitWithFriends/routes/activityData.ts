@@ -2,7 +2,8 @@
 import { handleError } from "../utilities/errorHelpers";
 import * as ActivityDataQueries from "../sql/activityData.queries";
 import { saveWorkouts } from "../utilities/workoutStorage";
-import { getLocalDay, WorkoutToSave } from "../utilities/workoutMatching";
+import { WorkoutToSave } from "../utilities/workoutMatching";
+import { getLocalDay, getSummaryDay } from "../utilities/localDay";
 import * as express from "express";
 import { convertUserIdToBuffer } from "../utilities/userHelpers";
 const router = express.Router();
@@ -63,9 +64,8 @@ router.post('/dailySummary', function (req, res) {
 
         summariesToInsert.push({
             userId: userIdBuffer,
-            // Normalize to YYYY-MM-DD (UTC) so PostgreSQL stores the correct calendar day
-            // regardless of the server's local timezone setting.
-            date: date.toISOString().split('T')[0],
+            // Send YYYY-MM-DD so PostgreSQL stores this day whatever time zone the server is in
+            date: getSummaryDay(dateStr, date),
             caloriesBurned,
             caloriesGoal,
             exerciseTime,
@@ -83,11 +83,7 @@ router.post('/dailySummary', function (req, res) {
     // PostgreSQL cannot update the same target row twice in one statement.
     const summaryByDate = new Map<string, typeof summariesToInsert[0]>();
     for (const summary of summariesToInsert) {
-        // Normalize to a YYYY-MM-DD UTC date string so that two timestamps representing
-        // the same calendar day (e.g. identical moments in different timezone formats) are
-        // treated as one row — matching how PostgreSQL stores the value in a `date` column.
-        const key = new Date(summary.date).toISOString().split('T')[0];
-        const existing = summaryByDate.get(key);
+        const existing = summaryByDate.get(summary.date);
         if (existing) {
             existing.caloriesBurned = Math.max(existing.caloriesBurned, summary.caloriesBurned);
             existing.caloriesGoal = Math.max(existing.caloriesGoal, summary.caloriesGoal);
@@ -99,7 +95,7 @@ router.post('/dailySummary', function (req, res) {
             existing.distanceWalkingRunningMeters = Math.max(existing.distanceWalkingRunningMeters, summary.distanceWalkingRunningMeters);
             existing.flightsClimbed = Math.max(existing.flightsClimbed, summary.flightsClimbed);
         } else {
-            summaryByDate.set(key, summary);
+            summaryByDate.set(summary.date, summary);
         }
     }
 

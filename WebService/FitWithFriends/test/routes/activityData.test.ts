@@ -616,6 +616,71 @@ test('Add workout with unit=none (unit=0) and distance provided - should fail', 
     expect(response.data.context).toContain('distance and unit must both be provided or both be omitted');
 });
 
+describe('day a summary counts toward', () => {
+    function summary(date: string, values: object = {}) {
+        return {
+            date, activeCaloriesBurned: 100, activeCaloriesGoal: 500, exerciseTime: 15, exerciseTimeGoal: 30,
+            standTime: 10, standTimeGoal: 12, stepCount: 0, ...values
+        };
+    }
+
+    async function upload(values: any[]) {
+        const token = await AuthUtilities.getAccessTokenForUser(testUserId);
+        const response = await RequestUtilities.makePostRequest('activityData/dailySummary', { values }, token);
+        expect({ status: response.status, body: response.data }).toEqual(expect.objectContaining({ status: 200 }));
+    }
+
+    // Each saved day with its steps. pg returns a DATE as midnight in this process's time zone.
+    async function savedSteps() {
+        const rows = await TestSQL.getActivitySummariesForUser({ userId: convertUserIdToBuffer(testUserId) });
+        return Object.fromEntries(rows.map(row => [row.date.toLocaleDateString('en-CA'), row.step_count]));
+    }
+
+    test.each([
+        ['New York', '-0500'],
+        ['Honolulu', '-1000'],
+        ['London', '+0000'],
+        ['Berlin', '+0100'],
+        ['India', '+0530'],
+        ['Tokyo', '+0900'],
+    ])('is the day on the phone in %s', async (_name, offset) => {
+        await upload([summary(`2021-03-01T00:00:00.000${offset}`, { stepCount: 1000 }), summary(`2021-03-02T00:00:00.000${offset}`, { stepCount: 2000 })]);
+        // The same day sent again later, with more steps
+        await upload([summary(`2021-03-02T00:00:00.000${offset}`, { stepCount: 2500 })]);
+        expect(await savedSteps()).toEqual({ '2021-03-01': 1000, '2021-03-02': 2500 });
+    });
+
+    test('keeps the days apart when the clocks change', async () => {
+        await upload([
+            summary('2021-03-28T00:00:00.000+0100', { stepCount: 1000 }),
+            summary('2021-03-29T00:00:00.000+0200', { stepCount: 2000 }),
+            summary('2021-03-30T00:00:00.000+0200', { stepCount: 3000 }),
+        ]);
+        expect(await savedSteps()).toEqual({ '2021-03-28': 1000, '2021-03-29': 2000, '2021-03-30': 3000 });
+    });
+
+    test('is the same day after flying from New York to Tokyo', async () => {
+        await upload([summary('2021-03-01T00:00:00.000-0500', { stepCount: 1000 })]);
+        await upload([summary('2021-03-01T00:00:00.000+0900', { stepCount: 1500 })]);
+        expect(await savedSteps()).toEqual({ '2021-03-01': 1500 });
+    });
+
+    // Versions from before May 2026 send the rings and the steps of a day separately, with the
+    // rings at midnight UTC
+    test.each([
+        ['New York', '2021-02-28T19:00:00.000-0500', '2021-03-01T00:00:00.000-0500'],
+        ['Tokyo', '2021-03-01T09:00:00.000+0900', '2021-03-01T00:00:00.000+0900'],
+    ])('puts rings and steps from an older app version together in %s', async (_name, ringsDate, stepsDate) => {
+        await upload([
+            summary(ringsDate, { activeCaloriesBurned: 300 }),
+            summary(stepsDate, { activeCaloriesBurned: 0, activeCaloriesGoal: 0, stepCount: 4000 }),
+        ]);
+        expect(await savedSteps()).toEqual({ '2021-03-01': 4000 });
+        const [row] = await TestSQL.getActivitySummariesForUser({ userId: convertUserIdToBuffer(testUserId) });
+        expect(row.calories_burned).toBe(300);
+    });
+});
+
 describe('Exact distances and several workouts a day', () => {
     // Same format as the iOS app: local time with milliseconds and an offset without a colon
     const morningRun = {
