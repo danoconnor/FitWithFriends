@@ -19,7 +19,7 @@ class UITestingWatchObjectGraph: WatchObjectGraph {
         let httpConnector = env["FWF_UI_TEST_OFFLINE_AT_LAUNCH"] == "1" ? OfflineAtLaunchHttpConnector() : HttpConnector()
 
         let mockServerEnv = MockServerEnvironmentManager()
-        mockServerEnv.baseUrl = "http://localhost:3000"
+        mockServerEnv.baseUrl = env["FWF_UI_TEST_BACKEND_URL"] ?? "http://localhost:3000"
         mockServerEnv.clientId = "6A773C32-5EB3-41C9-8036-B991B51F14F7"
         mockServerEnv.clientSecret = "11279ED4-2687-408D-9AE7-22AB3CA41219"
         mockServerEnv.isLocalTesting = true
@@ -46,8 +46,12 @@ class UITestingWatchObjectGraph: WatchObjectGraph {
         let competitionService = CompetitionService(httpConnector: httpConnector,
                                                     serverEnvironmentManager: mockServerEnv,
                                                     tokenManager: mockTokenManager)
+        // Each test starts without scores from the one before, unless it's about those
+        let savedCompetitions = SavedCompetitionsFile()
+        if env["FWF_UI_TEST_KEEP_SAVED_SCORES"] != "1" { savedCompetitions.clear() }
         let competitionManager = CompetitionManager(authenticationManager: authenticationManager,
-                                                    competitionService: competitionService)
+                                                    competitionService: competitionService,
+                                                    savedCompetitions: savedCompetitions)
 
         super.init(keychainUtilities: keychainUtilities,
                    httpConnector: httpConnector,

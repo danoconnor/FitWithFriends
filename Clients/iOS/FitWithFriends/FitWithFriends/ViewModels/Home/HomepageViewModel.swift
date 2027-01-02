@@ -26,10 +26,16 @@ public class HomepageViewModel: ObservableObject {
     @Published var publicCompetitions: [PublicCompetition]?
     @Published var isUserPro: Bool = false
 
+    /// When the scores on screen were loaded. Shown when they can't be updated.
+    @Published private var overviewsDate: Date?
+    /// The user's own name from the server, for when they aren't in a competition yet.
+    @Published private var profile: User?
+
     private var competitionLoadListener: AnyCancellable?
     private var loadingStateListener: AnyCancellable?
     private var publicCompetitionLoadListener: AnyCancellable?
     private var proStatusListener: AnyCancellable?
+    private var overviewsDateListener: AnyCancellable?
 
     init(authenticationManager: IAuthenticationManager,
          competitionManager: ICompetitionManager,
@@ -68,7 +74,13 @@ public class HomepageViewModel: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] newValue in
                 self?.publicCompetitions = newValue
-                    .filter { !$0.isUserMember && $0.endDate > Date() } // If the user is a member, it will be listed in currentCompetitions
+                    .filter { !$0.isUserMember && !$0.hasEnded } // If the user is a member, it will be listed in currentCompetitions
+            }
+
+        overviewsDateListener = competitionManager.overviewsDatePublisher
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] newValue in
+                self?.overviewsDate = newValue
             }
 
         proStatusListener = subscriptionManager.isUserProPublisher
@@ -76,6 +88,8 @@ public class HomepageViewModel: ObservableObject {
             .sink { [weak self] newValue in
                 self?.isUserPro = newValue
             }
+
+        Task { await self.loadProfile() }
 
         // Check subscription status on init
         Task.detached { await subscriptionManager.checkSubscriptionStatus() }
@@ -124,6 +138,46 @@ public class HomepageViewModel: ObservableObject {
         }
     }
 
+    /// Competitions by where they go on the home screen, in the order they're shown.
+    struct Sections {
+        /// The blue card: the active competition that ends soonest, or without one, the next to start.
+        var hero: CompetitionOverview?
+        var otherActive: [CompetitionOverview] = []
+        var upcoming: [CompetitionOverview] = []
+        var finished: [CompetitionOverview] = []
+
+        init(competitions: [CompetitionOverview]) {
+            let sorted = competitions.sorted()
+            var active = sorted.filter { $0.bucket == .active }
+            upcoming = sorted.filter { $0.bucket == .upcoming }
+            finished = sorted.filter { $0.bucket == .completed }
+
+            if !active.isEmpty {
+                hero = active.removeFirst()
+            } else if !upcoming.isEmpty {
+                hero = upcoming.removeFirst()
+            }
+            otherActive = active
+        }
+    }
+
+    /// "6:20", or "Dec 14, 6:20 PM" for another day. Nil unless the last load failed and older
+    /// scores are on screen.
+    var staleScoresTime: String? {
+        guard overviewsLoadState == .failed, let currentCompetitions, !currentCompetitions.isEmpty,
+              let overviewsDate else { return nil }
+        return overviewsDate.fwfTimeOrDay
+    }
+
+    private func loadProfile() async {
+        do {
+            profile = try await userService.getCurrentUser()
+        } catch {
+            // The name also comes with the standings of any competition they're in
+            Logger.traceWarning(message: "Could not load the user's profile: \(error)")
+        }
+    }
+
     /// Loads the competitions again after a failure.
     func retryLoadingCompetitions() async {
         await competitionManager.refreshCompetitionOverviews()
@@ -131,6 +185,16 @@ public class HomepageViewModel: ObservableObject {
 
     func logout() {
         authenticationManager.logout()
+    }
+
+    /// Deleting an account also deletes the competitions that person started.
+    var accountDeletionWarning: String {
+        let ownCompetitions = (currentCompetitions ?? []).filter(\.isUserAdmin).count
+        switch ownCompetitions {
+        case 0: return "This deletes your account and your scores. You can't undo it."
+        case 1: return "This deletes your account, your scores and the competition you created, for everyone in it. You can't undo it."
+        default: return "This deletes your account, your scores and the \(ownCompetitions) competitions you created, for everyone in them. You can't undo it."
+        }
     }
 
     func deleteAccount() async -> Bool {
@@ -156,41 +220,30 @@ public class HomepageViewModel: ObservableObject {
 
     // MARK: - Home redesign helpers
 
-    /// The user's first name, looked up by matching `loggedInUserId` against the
-    /// per-competition rosters. We don't persist the user model locally, so the
-    /// rosters are the practical source of truth.
-    var firstName: String? {
-        guard let userId = authenticationManager.loggedInUserId,
-              let competitions = currentCompetitions else { return nil }
-        for comp in competitions {
-            if let me = comp.currentResults.first(where: { $0.userId == userId }) {
-                return me.firstName
-            }
-        }
-        return nil
+    /// The user's own row in any competition they're in, which has their name.
+    private var ownRow: UserCompetitionPoints? {
+        guard let userId = authenticationManager.loggedInUserId else { return nil }
+        return currentCompetitions?.lazy
+            .compactMap { $0.currentResults.first { $0.userId == userId } }
+            .first
     }
 
-    /// Full display name for the Settings account header. Derived the same way
-    /// as `firstName` — first + last from the competition roster when the user
-    /// is in one. Falls back to nil when no roster data is available.
+    var firstName: String? { ownRow?.firstName ?? profile?.firstName }
+
+    private var lastName: String? { ownRow?.lastName ?? profile?.lastName }
+
+    /// First and last name, or nil when it isn't known yet.
     var displayName: String? {
-        guard let userId = authenticationManager.loggedInUserId,
-              let competitions = currentCompetitions else { return nil }
-        for comp in competitions {
-            if let me = comp.currentResults.first(where: { $0.userId == userId }) {
-                let trimmed = me.displayName.trimmingCharacters(in: .whitespaces)
-                return trimmed.isEmpty ? nil : trimmed
-            }
-        }
-        return nil
+        let name = [firstName, lastName].compactMap { $0 }.joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? nil : name
     }
 
-    /// One-line subtitle under the display name in the Settings account header.
-    /// We don't have a `createdAt` field on User today, so fall back to the
-    /// Apple Sign-In acknowledgement alone — the brief explicitly allows this.
-    var memberSinceLabel: String {
-        return "Signed in with Apple"
+    /// Nil when the name isn't known yet.
+    var initials: String? {
+        displayName == nil ? nil : Racer.initials(firstName: firstName ?? "", lastName: lastName ?? "")
     }
+
+    var userId: String { authenticationManager.loggedInUserId ?? "" }
 
     /// e.g. "Good morning, Jordan" — falls back to "Good morning" when the name
     /// isn't known yet (first launch, no competitions joined).
@@ -209,9 +262,7 @@ public class HomepageViewModel: ObservableObject {
         return formatter.string(from: Date())
     }
 
-    /// Sentence headline for the today panel — composed of a prefix fragment and
-    /// an italicised accent fragment (so the view can render the second piece in
-    /// New York italic + accent color).
+    /// Sentence headline for the rings card, in two lines.
     struct TodayRingsHeadline {
         let prefix: String
         let accent: String
@@ -236,54 +287,39 @@ public class HomepageViewModel: ObservableObject {
         }
     }
 
-    /// Five cards for the horizontal activity strip on the home screen.
-    /// Each card is universal — same value regardless of any per-competition scoring rule.
+    /// The numbers under the rings. They're the same whatever a competition counts.
     struct ActivityStripItem: Identifiable {
         let id: String                  // stable key for ForEach
         let label: String
         let value: String
         let goalDescription: String?    // "of 500 cal", "of 30 min", etc.
-        let progress: Double            // 0..1, drives the small bar
-        let tintHex: String             // hex color string the view turns into Color(hex:)
+        let color: Color
     }
 
     var todayActivityStrip: [ActivityStripItem] {
         guard let summary = todayActivitySummary else { return [] }
 
-        let movePct = summary.activeCaloriesGoal > 0
-            ? min(1.0, Double(summary.activeCaloriesBurned) / Double(summary.activeCaloriesGoal))
-            : 0
-        let exercisePct = summary.exerciseTimeGoal > 0
-            ? min(1.0, Double(summary.exerciseTime) / Double(summary.exerciseTimeGoal))
-            : 0
-        let standPct = summary.standTimeGoal > 0
-            ? min(1.0, Double(summary.standTime) / Double(summary.standTimeGoal))
-            : 0
-
         var items: [ActivityStripItem] = [
             ActivityStripItem(
                 id: "move",
                 label: "Move",
-                value: "\(summary.activeCaloriesBurned)",
-                goalDescription: "of \(summary.activeCaloriesGoal) cal",
-                progress: movePct,
-                tintHex: "FA114F"
+                value: summary.activeCaloriesBurned.formatted(),
+                goalDescription: "of \(summary.activeCaloriesGoal.formatted()) cal",
+                color: FWFPalette.moveRing
             ),
             ActivityStripItem(
                 id: "exercise",
                 label: "Exercise",
                 value: "\(summary.exerciseTime)",
                 goalDescription: "of \(summary.exerciseTimeGoal) min",
-                progress: exercisePct,
-                tintHex: "92E82A"
+                color: FWFPalette.exerciseRing
             ),
             ActivityStripItem(
                 id: "stand",
                 label: "Stand",
                 value: "\(summary.standTime)",
                 goalDescription: "of \(summary.standTimeGoal) hr",
-                progress: standPct,
-                tintHex: "1EEAEF"
+                color: FWFPalette.standRing
             ),
         ]
 
@@ -291,10 +327,9 @@ public class HomepageViewModel: ObservableObject {
             items.append(ActivityStripItem(
                 id: "steps",
                 label: "Steps",
-                value: Self.formatThousands(Int(steps)),
+                value: steps.formatted(),
                 goalDescription: "today",
-                progress: 0,
-                tintHex: "2A3F7A"
+                color: Color("InkMute")
             ))
         }
 
@@ -320,11 +355,5 @@ public class HomepageViewModel: ObservableObject {
         if summary.exerciseTimeGoal > 0, summary.exerciseTime >= summary.exerciseTimeGoal { count += 1 }
         if summary.standTimeGoal > 0, summary.standTime >= summary.standTimeGoal { count += 1 }
         return count
-    }
-
-    private static func formatThousands(_ value: Int) -> String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        return formatter.string(from: NSNumber(value: value)) ?? "\(value)"
     }
 }

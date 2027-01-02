@@ -28,6 +28,10 @@ protocol ICompetitionManager: AnyObject {
     /// the correct state.
     var overviewsLoadStatePublisher: Published<OverviewsLoadState>.Publisher { get }
 
+    /// When the scores in `competitionOverviews` were loaded from the server. They can be from an
+    /// earlier launch. Nil when there are none.
+    var overviewsDatePublisher: Published<Date?>.Publisher { get }
+
     /// Creates a new competition with the specified start date, end date, and name.
     /// - Parameters:
     ///   - startDate: The start date of the competition.

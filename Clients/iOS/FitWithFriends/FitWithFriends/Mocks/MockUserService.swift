@@ -16,6 +16,12 @@ public class MockUserService: IUserService {
     public var return_creatUser_error: Error?
     public var createUserCallCount = 0
     
+    public var return_getCurrentUser: User?
+    public func getCurrentUser() async throws -> User {
+        guard let return_getCurrentUser else { throw HttpError.generic }
+        return return_getCurrentUser
+    }
+
     public var return_deleteAccount_error: Error?
     public var deleteAccountCallCount = 0
     public func deleteAccount() async throws {

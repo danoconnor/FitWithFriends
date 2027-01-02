@@ -87,3 +87,21 @@ public class DailySummary: IdentifiableBase, Codable {
         try container.encode(points, forKey: .points)
     }
 }
+
+extension DailySummary {
+    func amount(for ring: ScoringRing) -> UInt {
+        switch ring {
+        case .calories: return caloriesBurned
+        case .exercise: return exerciseTime
+        case .stand: return standTime
+        }
+    }
+
+    func goal(for ring: ScoringRing) -> UInt {
+        switch ring {
+        case .calories: return caloriesGoal
+        case .exercise: return exerciseTimeGoal
+        case .stand: return standTimeGoal
+        }
+    }
+}

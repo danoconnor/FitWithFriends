@@ -11,8 +11,12 @@ import Foundation
 public class CompetitionManager: ICompetitionManager, ObservableObject {
     private let authenticationManager: IAuthenticationManager
     private let competitionService: ICompetitionService
+    private let savedCompetitions: ISavedCompetitionsStore?
 
     private var loginStateCancellable: AnyCancellable?
+
+    /// Who the saved competitions belong to, until they log out.
+    private var savedForUserId: String?
 
     @Published private(set) var competitionOverviews: [UUID: CompetitionOverview]
     var competitionOverviewsPublisher: Published<[UUID: CompetitionOverview]>.Publisher { $competitionOverviews }
@@ -20,13 +24,18 @@ public class CompetitionManager: ICompetitionManager, ObservableObject {
     @Published private(set) var overviewsLoadState: OverviewsLoadState = .loading
     var overviewsLoadStatePublisher: Published<OverviewsLoadState>.Publisher { $overviewsLoadState }
 
+    @Published private(set) var overviewsDate: Date?
+    var overviewsDatePublisher: Published<Date?>.Publisher { $overviewsDate }
+
     @Published private(set) var publicCompetitions: [PublicCompetition] = []
     var publicCompetitionsPublisher: Published<[PublicCompetition]>.Publisher { $publicCompetitions }
 
     init(authenticationManager: IAuthenticationManager,
-         competitionService: ICompetitionService) {
+         competitionService: ICompetitionService,
+         savedCompetitions: ISavedCompetitionsStore? = nil) {
         self.authenticationManager = authenticationManager
         self.competitionService = competitionService
+        self.savedCompetitions = savedCompetitions
 
         competitionOverviews = [:]
 
@@ -36,6 +45,7 @@ public class CompetitionManager: ICompetitionManager, ObservableObject {
                 // When the user logs in we want to begin fetching the latest state of their competitions
                 guard let self = self else { return }
                 Task.detached {
+                    await self.showSavedCompetitions()
                     await self.refreshCompetitionOverviews()
                     await self.refreshPublicCompetitions()
                 }
@@ -47,6 +57,20 @@ public class CompetitionManager: ICompetitionManager, ObservableObject {
         }
     }
 
+    /// Shows the scores from the last time the app was open while the current ones load.
+    private func showSavedCompetitions() async {
+        guard let savedCompetitions, let userId = authenticationManager.loggedInUserId else { return }
+        let saved = savedCompetitions.load(userId: userId)
+
+        await MainActor.run {
+            self.savedForUserId = userId
+            guard let saved, self.competitionOverviews.isEmpty, self.overviewsLoadState == .loading,
+                  self.authenticationManager.loggedInUserId == userId else { return }
+            self.overviewsDate = saved.date
+            self.competitionOverviews = Dictionary(saved.overviews.map { ($0.competitionId, $0) }, uniquingKeysWith: { $1 })
+        }
+    }
+
     /// Goes back to the state before the first load, so the next person to sign in doesn't see
     /// the last person's competitions, or "no competitions" before theirs have loaded.
     private func clearCompetitions() {
@@ -54,7 +78,14 @@ public class CompetitionManager: ICompetitionManager, ObservableObject {
             guard let self else { return }
             self.competitionOverviews = [:]
             self.publicCompetitions = []
+            self.overviewsDate = nil
             self.overviewsLoadState = .loading
+
+            // Not on launch, when nobody has logged in yet and the saved scores are still needed
+            if self.savedForUserId != nil {
+                self.savedForUserId = nil
+                self.savedCompetitions?.clear()
+            }
         }
 
         if Thread.isMainThread {
@@ -151,6 +182,13 @@ public class CompetitionManager: ICompetitionManager, ObservableObject {
 
             self.competitionOverviews = overviews
             self.overviewsLoadState = allFailed ? .failed : .loaded
+
+            if !allFailed {
+                let now = Date()
+                self.overviewsDate = now
+                self.savedForUserId = loggedInUserId
+                self.savedCompetitions?.save(SavedCompetitions(userId: loggedInUserId, date: now, overviews: Array(overviews.values)))
+            }
         }
 
         await refreshPublicCompetitions()

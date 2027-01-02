@@ -36,7 +36,8 @@ class WatchObjectGraph: ObservableObject {
                                                     serverEnvironmentManager: serverEnvironmentManager,
                                                     tokenManager: tokenManager)
         let competitionManager = CompetitionManager(authenticationManager: authenticationManager,
-                                                    competitionService: competitionService)
+                                                    competitionService: competitionService,
+                                                    savedCompetitions: SavedCompetitionsFile())
 
         self.keychainUtilities = keychainUtilities
         self.httpConnector = httpConnector

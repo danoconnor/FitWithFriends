@@ -8,39 +8,60 @@
 import XCTest
 
 final class HomeScreenTests: FWFUITestBase {
-    private var homeScreen: XCUIElement {
-        app.otherElements["homeScreen"]
-    }
+    private var emptyState: XCUIElement { element("startCompetitionButton") }
 
     func testHomeScreenWithCompetition() throws {
-        // Create a test competition via the backend API before launching the app
-        try createTestCompetition(name: "Screenshot Competition")
+        let competitionId = try createTestCompetition(name: "Screenshot Competition")
+        try seedCompetitionWithUsers(competitionId: competitionId)
 
         launchApp(loggedIn: true)
 
-        // Wait for the home screen to load
-        XCTAssertTrue(homeScreen.waitForExistence(timeout: 10))
-
-        // Verify the competition is visible
-        XCTAssertTrue(app.staticTexts["Screenshot Competition"].waitForExistence(timeout: 15))
-
-        // Verify the competitions section header (active competitions group)
-        XCTAssertTrue(app.staticTexts["Active now"].exists)
+        // The running competition is the big card, and its label says how the race stands
+        let card = element("heroCompetitionCard", containing: "Screenshot Competition")
+        XCTAssertTrue(card.waitForExistence(timeout: 15))
+        XCTAssertTrue(card.label.contains("of 5"), card.label)
+        XCTAssertFalse(emptyState.exists)
 
         takeScreenshot(name: "02_HomeScreen")
+    }
+
+    func testUpcomingCompetitionIsTheCardWhenNothingIsRunning() throws {
+        let competitionId = try createTestCompetition(name: "Next Week")
+        try setCompetitionDates(competitionId: competitionId,
+                                start: Date(timeIntervalSinceNow: 3 * 24 * 60 * 60),
+                                end: Date(timeIntervalSinceNow: 9 * 24 * 60 * 60))
+
+        launchApp(loggedIn: true)
+
+        let card = element("heroCompetitionCard", containing: "Next Week")
+        XCTAssertTrue(card.waitForExistence(timeout: 15))
+        XCTAssertTrue(card.label.contains("Starts"), card.label)
     }
 
     func testHomeScreenEmptyState() {
         launchApp(loggedIn: true)
 
-        // Wait for the home screen to load
-        XCTAssertTrue(homeScreen.waitForExistence(timeout: 10))
-
-        // Verify empty state message — wait longer since the empty state now requires a network
-        // fetch to complete before the loading spinner clears.
-        XCTAssertTrue(app.staticTexts["No competitions yet"].waitForExistence(timeout: 15))
+        // Wait longer, since the empty state needs the server's answer first
+        XCTAssertTrue(emptyState.waitForExistence(timeout: 15))
 
         takeScreenshot(name: "03_HomeScreen_Empty")
+    }
+
+    /// The bug: a card with the same competition on it kept the old scores.
+    func testPullingToRefreshShowsNewScores() throws {
+        let competitionId = try createTestCompetition(name: "Refresh Competition")
+
+        launchApp(loggedIn: true)
+        XCTAssertTrue(element("heroCompetitionCard", containing: "Refresh Competition").waitForExistence(timeout: 15))
+        XCTAssertFalse(element("heroCompetitionCard", containing: "of 5").exists)
+
+        // Four friends join while the app is open
+        try seedCompetitionWithUsers(competitionId: competitionId)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)),
+                   withVelocity: .slow, thenHoldForDuration: 0.3)
+
+        XCTAssertTrue(element("heroCompetitionCard", containing: "of 5").waitForExistence(timeout: 15))
     }
 
     func testHomeScreenWithoutConnection() throws {
@@ -49,23 +70,23 @@ final class HomeScreenTests: FWFUITestBase {
         launchApp(loggedIn: true, offlineAtLaunch: true)
 
         // The error shows instead of the empty state, since we don't know what the user is in
-        let errorTitle = app.staticTexts["Can't connect"]
-        XCTAssertTrue(homeScreen.waitForExistence(timeout: 10))
-        XCTAssertTrue(errorTitle.waitForExistence(timeout: 15))
-        XCTAssertFalse(app.staticTexts["No competitions yet"].exists)
+        let retryButton = element("retryLoadingCompetitionsButton")
+        XCTAssertTrue(retryButton.waitForExistence(timeout: 15))
+        XCTAssertFalse(emptyState.exists)
         takeScreenshot(name: "HomeScreen_CantConnect")
 
         // Trying again while still offline comes back to the error
-        let retryButton = app.buttons["retryLoadingCompetitionsButton"]
         retryButton.tap()
-        XCTAssertTrue(errorTitle.waitForExistence(timeout: 15))
-        XCTAssertFalse(app.staticTexts["No competitions yet"].exists)
+        // The error can go away for a moment while it tries
+        _ = retryButton.waitForNonExistence(timeout: 3)
+        XCTAssertTrue(retryButton.waitForExistence(timeout: 15))
+        XCTAssertFalse(emptyState.exists)
 
         // Trying again once the connection is back loads the competition
         restoreConnection()
         retryButton.tap()
-        XCTAssertTrue(app.staticTexts["Offline Competition"].waitForExistence(timeout: 15))
-        XCTAssertFalse(errorTitle.exists)
+        XCTAssertTrue(element("heroCompetitionCard", containing: "Offline Competition").waitForExistence(timeout: 15))
+        XCTAssertFalse(retryButton.exists)
         takeScreenshot(name: "HomeScreen_Reconnected")
     }
 }

@@ -2,7 +2,7 @@
 //  MainContentView.swift
 //  FitWithFriends
 //
-//  Created by Dan O'Connor on 11/23/20.
+//  Created by Dan O'Connor on 11/21/20.
 //
 
 import Combine
@@ -22,43 +22,16 @@ struct MainContentView: View {
 
     var body: some View {
         Group {
-            if viewModel.isLoggedIn {
-                LoggedInContentView(objectGraph: objectGraph)
+            if versionViewModel.alertState == .requiredUpdate {
+                UpdateRequiredView()
+            } else if viewModel.isLoggedIn {
+                LoggedInContentView(objectGraph: objectGraph, versionViewModel: versionViewModel)
             } else {
                 WelcomeView(objectGraph: objectGraph)
             }
         }
         .task {
             await objectGraph.appVersionManager.checkAppVersion()
-        }
-        .alert("Update Required",
-               isPresented: Binding(
-                get: { versionViewModel.alertState == .requiredUpdate },
-                set: { _ in }
-               )) {
-            Button("Update Now") {
-                if let url = URL(string: "https://apps.apple.com/app/id1620795451") {
-                    UIApplication.shared.open(url)
-                }
-            }
-        } message: {
-            Text("A required update is available. Please update Fit With Friends to continue.")
-        }
-        .alert("Update Available",
-               isPresented: Binding(
-                get: { versionViewModel.alertState == .recommendedUpdate },
-                set: { _ in versionViewModel.dismissRecommendedAlert() }
-               )) {
-            Button("Update Now") {
-                if let url = URL(string: "https://apps.apple.com/app/id1620795451") {
-                    UIApplication.shared.open(url)
-                }
-            }
-            Button("Later", role: .cancel) {
-                versionViewModel.dismissRecommendedAlert()
-            }
-        } message: {
-            Text("A new version of Fit With Friends is available in the App Store.")
         }
     }
 }

@@ -16,17 +16,26 @@ import Foundation
 /// before presenting so they don't knock the homepage sheets (like the health access prompt)
 /// off the screen.
 protocol IPresentationBlocker: AnyObject {
-    /// True from the moment a sheet is requested until it has fully finished dismissing.
+    /// True from the moment a sheet is requested until it has fully finished dismissing, and while
+    /// a page is open on top of the home screen.
     var isBlockingPresentation: Bool { get }
 
     /// Emits whenever `isBlockingPresentation` may have changed. Emits the current value on subscribe.
     var isBlockingPresentationPublisher: AnyPublisher<Bool, Never> { get }
 }
 
-struct UserDetailsSheetContext {
-    let competitionId: UUID
-    let userId: String
-    let userName: String
+/// A page that opens on top of the home screen, with a back arrow.
+enum HomeRoute: Hashable {
+    case competition(UUID)
+    case person(competitionId: UUID, userId: String)
+    case publicCompetition(UUID)
+    /// Everyone in a public competition the user hasn't joined.
+    case publicStandings(UUID)
+    /// Every competition that has ended.
+    case finished
+    case settings
+    case help
+    case activityHelp
 }
 
 public class HomepageSheetViewModel: ObservableObject, IPresentationBlocker {
@@ -37,13 +46,14 @@ public class HomepageSheetViewModel: ObservableObject, IPresentationBlocker {
         case permissionPrompt
         case joinCompetition
         case createCompetition
-        case competitionDetails
-        case publicCompetitionDetails
-        case userDetails
         case proUpgrade
-        case settings
 
         case none
+    }
+
+    /// The pages open on top of the home screen, the one showing last.
+    @Published var path: [HomeRoute] = [] {
+        didSet { updateBlockingPresentation() }
     }
 
     @Published var shouldShowSheet = false
@@ -55,6 +65,10 @@ public class HomepageSheetViewModel: ObservableObject, IPresentationBlocker {
     /// Goes true as soon as any sheet is requested, and only goes false once the sheet has
     /// finished dismissing (see `dismissCurrentSheet`), so nothing else is presented while a
     /// homepage sheet is animating in, on screen, or animating out.
+    private var isSheetActive = false {
+        didSet { updateBlockingPresentation() }
+    }
+
     private let isBlockingPresentationSubject = CurrentValueSubject<Bool, Never>(false)
 
     var isBlockingPresentation: Bool { isBlockingPresentationSubject.value }
@@ -66,11 +80,7 @@ public class HomepageSheetViewModel: ObservableObject, IPresentationBlocker {
         .permissionPrompt: (shouldShow: false, contextData: nil),
         .joinCompetition: (shouldShow: false, contextData: nil),
         .createCompetition: (shouldShow: false, contextData: nil),
-        .competitionDetails: (shouldShow: false, contextData: nil),
-        .publicCompetitionDetails: (shouldShow: false, contextData: nil),
-        .userDetails: (shouldShow: false, contextData: nil),
         .proUpgrade: (shouldShow: false, contextData: nil),
-        .settings: (shouldShow: false, contextData: nil),
     ]
 
     init(appProtocolHandler: IAppProtocolHandler, healthKitManager: IHealthKitManager) {
@@ -109,7 +119,7 @@ public class HomepageSheetViewModel: ObservableObject, IPresentationBlocker {
             }
 
             if foundSheetToShow {
-                isBlockingPresentationSubject.send(true)
+                isSheetActive = true
             }
 
             DispatchQueue.main.async {
@@ -132,7 +142,25 @@ public class HomepageSheetViewModel: ObservableObject, IPresentationBlocker {
             homepageSheetState.values.contains { $0.shouldShow }
         }
         if !anySheetWanted {
-            isBlockingPresentationSubject.send(false)
+            isSheetActive = false
         }
+    }
+
+    private func updateBlockingPresentation() {
+        let isBlocking = isSheetActive || !path.isEmpty
+        if isBlockingPresentationSubject.value != isBlocking {
+            isBlockingPresentationSubject.send(isBlocking)
+        }
+    }
+
+    // MARK: - Pages
+
+    func open(_ route: HomeRoute) {
+        path.append(route)
+    }
+
+    /// Closes every page and goes back to the home screen.
+    func returnHome() {
+        path = []
     }
 }

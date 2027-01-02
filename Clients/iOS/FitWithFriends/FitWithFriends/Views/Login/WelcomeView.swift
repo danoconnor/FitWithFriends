@@ -2,7 +2,7 @@
 //  WelcomeView.swift
 //  FitWithFriends
 //
-//  Created by Dan O'Connor on 11/22/20.
+//  Created by Dan O'Connor on 11/20/20.
 //
 
 import SwiftUI
@@ -10,6 +10,7 @@ import SwiftUI
 struct WelcomeView: View {
     private let objectGraph: IObjectGraph
     @StateObject private var viewModel: WelcomeViewModel
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     init(objectGraph: IObjectGraph) {
         self.objectGraph = objectGraph
@@ -17,202 +18,120 @@ struct WelcomeView: View {
     }
 
     var body: some View {
-        ZStack {
-            Color("Bg").ignoresSafeArea()
-
-            VStack(spacing: 0) {
-                if viewModel.loginState.isFailed {
-                    FWFErrorBanner(message: viewModel.loginState.errorMessage)
-                        .padding(.top, 8)
-                        .transition(.move(edge: .top).combined(with: .opacity))
-                }
-
-                wordmarkRow
-                    .padding(.horizontal, 22)
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 10) {
+                        AppMark(size: 34)
+                        Text("Fit with Friends")
+                            .fwfFont(.body, weight: .semibold)
+                            .foregroundStyle(Color("Ink"))
+                    }
                     .padding(.top, 12)
 
-                Spacer(minLength: 24)
-
-                heroBlock
-                    .padding(.horizontal, 22)
-
-                Spacer(minLength: 20)
-
-                LeaderboardPreviewCard()
-                    .padding(.horizontal, 28)
-
-                Spacer()
-
-                signInBlock
-                    .padding(.horizontal, 22)
-                    .padding(.bottom, 32)
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("welcomeScreen")
-        .animation(.spring(duration: 0.4), value: viewModel.loginState.isFailed)
-        .sheet(item: $viewModel.sheetToDisplay, onDismiss: {
-            viewModel.dismissSheet()
-        }) { state in
-            switch state {
-            case .firstLaunchWelcomeView:
-                FirstLaunchWelcomeView(welcomeViewModel: viewModel)
-            case .userInputView:
-                UserNameInputView { firstName, lastName in
-                    self.viewModel.createUserAndLogin(firstName: firstName, lastName: lastName)
+                    Spacer(minLength: 32)
+                    FWFHeadline(first: "Close rings.", second: "Beat your friends.", style: .hero)
+                        .minimumScaleFactor(0.7)
+                        .accessibilityIdentifier("welcomeScreen")
+                    Text("Friendly competitions, scored by the activity your iPhone and Apple Watch already count.")
+                        .fwfFont(.body)
+                        .foregroundStyle(Color("InkSoft"))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 14)
+                    if !dynamicTypeSize.isAccessibilitySize {
+                        SampleRaceCard().padding(.top, 36)
+                    }
+                    Spacer(minLength: 32)
                 }
-            case .none:
-                EmptyView()
+                .padding(.horizontal, FWFMetrics.pageMargin)
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity, minHeight: geometry.size.height)
             }
+            .scrollBounceBehavior(.basedOnSize)
         }
-    }
-
-    // MARK: - Subviews
-
-    private var wordmarkRow: some View {
-        HStack(spacing: 10) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Color("BrandFill"))
-                Image(systemName: "figure.run")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(.white)
+        .background(Color("Bg").ignoresSafeArea())
+        .fwfFooter { signInButtons }
+        .animation(.default, value: viewModel.loginState.isFailed)
+        .sheet(isPresented: Binding(get: { viewModel.asksForName }, set: { if !$0 { viewModel.cancelNameEntry() } })) {
+            UserNameInputView { firstName, lastName in
+                viewModel.createUserAndLogin(firstName: firstName, lastName: lastName)
             }
-            .frame(width: 32, height: 32)
-
-            Text("FitWithFriends")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Color("Ink"))
-
-            Spacer()
-        }
-    }
-
-    private var heroBlock: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            FWFDisplay(
-                parts: [
-                    ("Close rings.\n", false),
-                    ("Beat your friends.", true)
-                ],
-                size: 48,
-                color: Color("Ink"),
-                italicColor: Color("Brand")
-            )
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            Text("Weekly fitness competitions with the people in your group chat — powered by Apple Watch.")
-                .font(.system(size: 16))
-                .foregroundStyle(Color("InkSoft"))
-                .lineSpacing(2)
-                .frame(maxWidth: 320, alignment: .leading)
         }
     }
 
     @ViewBuilder
-    private var signInBlock: some View {
+    private var signInButtons: some View {
+        if viewModel.loginState.isFailed {
+            FWFNotice(title: viewModel.loginState.errorMessage)
+                .accessibilityIdentifier("signInError")
+        }
         if viewModel.loginState == .inProgress {
             ProgressView()
-                .progressViewStyle(.circular)
-                .tint(Color("Ink"))
-                .scaleEffect(1.5)
-                .frame(height: 54)
+                .controlSize(.large)
+                .frame(height: 52)
+                .accessibilityLabel("Signing in")
                 .accessibilityIdentifier("loginProgressSpinner")
         } else {
-            VStack(spacing: 10) {
-                Button {
-                    self.viewModel.login()
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "applelogo")
-                            .font(.system(size: 16, weight: .semibold))
-                        Text("Sign in with Apple")
-                            .font(.system(size: 16, weight: .semibold))
-                    }
-                    // BgDeep inverts with Ink in both modes — see FWFPrimaryButton.
-                    .foregroundStyle(Color("BgDeep"))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 54)
-                    .background(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(Color("Ink"))
-                    )
-                }
-                .accessibilityIdentifier("signInButton")
-                .buttonStyle(.plain)
-
-                Text("Free to use · Requires Apple Watch or iPhone health data")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color("InkMute"))
-                    .multilineTextAlignment(.center)
+            Button { viewModel.login() } label: {
+                Label("Sign in with Apple", systemImage: "applelogo")
+                    .fwfFont(.body, weight: .semibold)
+                    // Black in light mode and white in dark mode, as Apple asks
+                    .foregroundStyle(Color("Bg"))
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .background(Capsule().fill(Color("Ink")))
             }
+            .buttonStyle(FWFPressableStyle())
+            .accessibilityIdentifier("signInButton")
+        }
+        // With very large text the room goes to what the app is for
+        if !dynamicTypeSize.isAccessibilitySize {
+            Text("Free to use. Works best with an Apple Watch.")
+                .fwfFont(.caption)
+                .foregroundStyle(Color("InkSoft"))
+                .multilineTextAlignment(.center)
         }
     }
 }
 
-// MARK: - Leaderboard preview card
-
-/// A small static-looking "what this product is" demo card on the welcome screen.
-/// Sells the product faster than any tagline because the user can see the actual
-/// shape of a competition leaderboard before signing in.
-private struct LeaderboardPreviewCard: View {
-    private struct Row { let name: String; let pts: Int; let progress: Double; let medal: Color? }
-
-    private let rows: [Row] = [
-        Row(name: "Alice Chen",    pts: 480, progress: 1.00, medal: Color("Gold")),
-        Row(name: "You",           pts: 422, progress: 0.88, medal: Color("Silver")),
-        Row(name: "Marcus Lee",    pts: 365, progress: 0.76, medal: Color("Bronze")),
-    ]
+/// The app's mark: a runner on blue.
+struct AppMark: View {
+    var size: CGFloat
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                FWFTag(text: "Friends Challenge", color: Color("Brand"), background: Color("BrandSoft"))
-                Spacer()
-                Text("4d left")
-                    .font(.system(size: 11, weight: .semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(Color("InkMute"))
-            }
-
-            VStack(spacing: 10) {
-                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                    HStack(spacing: 10) {
-                        FWFAvatar(name: row.name, size: 26, ring: row.medal)
-
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(row.name)
-                                .font(.system(size: 13, weight: row.name == "You" ? .bold : .medium))
-                                .foregroundStyle(Color("Ink"))
-
-                            GeometryReader { geo in
-                                ZStack(alignment: .leading) {
-                                    Capsule()
-                                        .fill(Color("BrandSoft"))
-                                        .frame(height: 4)
-                                    Capsule()
-                                        .fill(Color("Brand"))
-                                        .frame(width: geo.size.width * row.progress, height: 4)
-                                }
-                            }
-                            .frame(height: 4)
-                        }
-
-                        Text("\(row.pts)")
-                            .font(.system(size: 13, weight: .semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(Color("Ink"))
-                    }
-                }
-            }
-        }
-        .fwfCard(padding: 14)
-        .rotationEffect(.degrees(-1.5))
+        Image(systemName: "figure.run")
+            .font(.system(size: size * 0.52, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(RoundedRectangle(cornerRadius: size * 0.26, style: .continuous).fill(FWFPalette.raceGradient))
+            .accessibilityHidden(true)
     }
 }
 
-struct WelcomeView_Previews: PreviewProvider {
-    static var previews: some View {
-        WelcomeView(objectGraph: MockObjectGraph())
+/// What a competition looks like, for someone who hasn't seen one.
+private struct SampleRaceCard: View {
+    private let standings = Standings(
+        results: [("sample-sarah", "Sarah", "Kim", 318.0), ("sample-marcus", "Marcus", "Johnson", 362),
+                  ("you", "Jordan", "Taylor", 422), ("sample-alice", "Alice", "Chen", 480)]
+            .map { UserCompetitionPoints(userId: $0.0, firstName: $0.1, lastName: $0.2, total: $0.3) },
+        currentUserId: "you",
+        unit: .points)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Friends Challenge").fwfFont(.name)
+                Spacer(minLength: 8)
+                Text("4 days left").fwfFont(.detail)
+            }
+            RaceLineView(line: RaceLine(standings: standings))
+        }
+        .padding(20)
+        .fwfBlueCard()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("An example: Friends Challenge, 4 days left. You're 2nd of 4, 58 behind Alice.")
     }
+}
+
+#Preview {
+    WelcomeView(objectGraph: MockObjectGraph())
 }

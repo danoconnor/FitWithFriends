@@ -154,88 +154,22 @@ public enum ScoringUnit: String, Codable {
     }
 }
 
-public extension ScoringRules {
-    /// One-line human-readable summary for the "How scoring works" row on the competition overview.
-    var humanReadableDescription: String {
-        switch self {
-        case let .rings(includedRings, minGoals, dailyCap):
-            let names = ScoringRing.allCases
-                .filter { includedRings.contains($0) }
-                .map(\.displayName)
-            let base: String
-            if names.count == ScoringRing.allCases.count {
-                base = "Earn 1 point for every percent of each Apple activity ring you close"
-            } else if names.count == 1 {
-                base = "Earn 1 point for every percent of your \(names[0]) ring you close"
-            } else {
-                let list = names.joined(separator: ", ")
-                base = "Earn 1 point for every percent of your \(list) rings you close"
-            }
-
-            var parts: [String] = [base]
-            if let minGoals, !minGoals.isEmpty {
-                var bits: [String] = []
-                if let calories = minGoals.calories { bits.append("\(calories) cal") }
-                if let exercise = minGoals.exerciseTime { bits.append("\(exercise) min exercise") }
-                if let stand = minGoals.standTime { bits.append("\(stand) stand hr") }
-                parts.append("Minimum goals enforced: " + bits.joined(separator: ", "))
-            }
-            if let dailyCap {
-                parts.append("Daily cap: \(dailyCap) points")
-            }
-            return parts.joined(separator: ". ") + "."
-
-        case let .workouts(metric, activityTypes):
-            let metricLabel: String
-            switch metric {
-            case .calories: metricLabel = "calories burned"
-            case .duration: metricLabel = "minutes of workout time"
-            case .distance: metricLabel = "distance"
-            }
-            if let activityTypes, !activityTypes.isEmpty {
-                let list = activityTypes
-                    .compactMap { WorkoutActivityTypeCatalog.displayName(for: $0) }
-                    .joined(separator: ", ")
-                return "Score \(metricLabel) from \(list) workouts only."
-            }
-            return "Score \(metricLabel) from any tracked workout."
-
-        case let .daily(metric):
-            switch metric {
-            case .steps: return "Score your daily step count."
-            case .walkingRunningDistance: return "Score your daily walking and running distance."
-            }
-        }
-    }
-}
-
-public extension ScoringRules.Kind {
-    var displayName: String {
-        switch self {
-        case .rings: return "Activity Rings"
-        case .workouts: return "Tracked Workouts"
-        case .daily: return "Daily Totals"
-        }
-    }
-
-    var description: String {
-        switch self {
-        case .rings:
-            return "Points per % of each Activity Ring closed."
-        case .workouts:
-            return "Only recorded workouts earn points."
-        case .daily:
-            return "Points from daily steps or walking distance."
-        }
-    }
-}
-
 public extension ScoringRing {
     var displayName: String {
         switch self {
         case .calories: return "Move"
         case .exercise: return "Exercise"
         case .stand: return "Stand"
+        }
+    }
+}
+
+extension ScoringRing {
+    var unitName: String {
+        switch self {
+        case .calories: return "cal"
+        case .exercise: return "min"
+        case .stand: return "hr"
         }
     }
 }

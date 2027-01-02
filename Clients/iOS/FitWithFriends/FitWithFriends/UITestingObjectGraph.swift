@@ -41,7 +41,11 @@ class UITestingObjectGraph: IObjectGraph {
 
         // Mocks that don't need real device capabilities
         appleIDProvider = MockASAuthorizationAppleIDProvider()
-        appProtocolHandler = MockAppProtocolHandler()
+        // The app starts as if this invite link was tapped
+        appProtocolHandler = AppProtocolHandler()
+        if let link = env["FWF_UI_TEST_INVITE_LINK"].flatMap(URL.init) {
+            _ = appProtocolHandler.handleProtocol(url: link)
+        }
         emailUtility = MockEmailUtility()
         keychainUtilities = MockKeychainUtilities()
         userDefaults = UserDefaults.standard
@@ -51,19 +55,11 @@ class UITestingObjectGraph: IObjectGraph {
 
         // Configure server environment to point at Docker backend
         let mockServerEnv = MockServerEnvironmentManager()
-        mockServerEnv.baseUrl = "http://localhost:3000"
+        mockServerEnv.baseUrl = env["FWF_UI_TEST_BACKEND_URL"] ?? "http://localhost:3000"
         mockServerEnv.clientId = "6A773C32-5EB3-41C9-8036-B991B51F14F7"
         mockServerEnv.clientSecret = "11279ED4-2687-408D-9AE7-22AB3CA41219"
         mockServerEnv.isLocalTesting = true
         serverEnvironmentManager = mockServerEnv
-
-        // Reset the first-launch flag in the persistent store so the welcome sheet
-        // appears and can be properly dismissed in tests that exercise it.
-        // We can't use a launch arg for this because launch args create a volatile
-        // UserDefaults domain that overrides any programmatic writes during the session.
-        if env["FWF_UI_TEST_SHOW_FIRST_LAUNCH"] == "1" {
-            UserDefaults.standard.removeObject(forKey: "HasShownFirstLaunch")
-        }
 
         // Configure token manager with injected tokens from test runner
         let mockTokenManager = MockTokenManager()
@@ -95,6 +91,8 @@ class UITestingObjectGraph: IObjectGraph {
             )
         )
         mockHealthKit.return_getCurrentActivitySummary = sampleActivity
+        if env["FWF_UI_TEST_NO_HEALTH_DATA"] == "1" { mockHealthKit.return_getCurrentActivitySummary = nil }
+        mockHealthKit.shouldPromptUser = env["FWF_UI_TEST_SHOW_HEALTH_PROMPT"] == "1"
         healthKitManager = mockHealthKit
 
         // Real HTTP connector for backend communication
@@ -118,7 +116,13 @@ class UITestingObjectGraph: IObjectGraph {
 
         // Use real app metadata service but mock version manager in UI tests
         appMetadataService = AppMetadataService(httpConnector: httpConnector, serverEnvironmentManager: serverEnvironmentManager)
-        appVersionManager = MockAppVersionManager()
+        let mockAppVersionManager = MockAppVersionManager()
+        switch env["FWF_UI_TEST_UPDATE"] {
+        case "required": mockAppVersionManager.return_versionAlertState = .requiredUpdate
+        case "recommended": mockAppVersionManager.return_versionAlertState = .recommendedUpdate
+        default: break
+        }
+        appVersionManager = mockAppVersionManager
 
         // Wire up authentication with mock Apple auth (always valid)
         let mockAppleAuth = MockAppleAuthenticationManager()
@@ -133,6 +137,9 @@ class UITestingObjectGraph: IObjectGraph {
                 mockAppleAuth.return_loginToken = mockTokenManager.return_token
             case "failure":
                 mockAppleAuth.return_loginOutcome = .failure
+            case "needName":
+                mockAppleAuth.return_loginOutcome = .needsName
+                mockAppleAuth.return_loginToken = mockTokenManager.return_token
             default:
                 break
             }
@@ -144,8 +151,12 @@ class UITestingObjectGraph: IObjectGraph {
         authenticationManager = authManager
         mockAppleAuth.authenticationDelegate = authManager
 
+        // Each test starts without the scores of the one before, unless it asks for them
+        let savedCompetitions = SavedCompetitionsFile()
+        if env["FWF_UI_TEST_KEEP_SAVED_SCORES"] != "1" { savedCompetitions.clear() }
         let compManager = CompetitionManager(authenticationManager: authenticationManager,
-                                              competitionService: competitionService)
+                                              competitionService: competitionService,
+                                              savedCompetitions: savedCompetitions)
         competitionManager = compManager
     }
 }

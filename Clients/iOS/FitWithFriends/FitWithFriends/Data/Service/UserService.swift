@@ -8,6 +8,11 @@
 import Foundation
 
 public class UserService: ServiceBase, IUserService {
+    public func getCurrentUser() async throws -> User {
+        let url = "\(serverEnvironmentManager.baseUrl)/users/me"
+        return try await makeRequestWithUserAuthentication(url: url, method: .get)
+    }
+
     public func deleteAccount() async throws {
         let url = "\(serverEnvironmentManager.baseUrl)/users/me"
         let _: EmptyResponse = try await makeRequestWithUserAuthentication(url: url, method: .delete)

@@ -1,57 +1,86 @@
 //
-//  AboutHealthData.swift
+//  AboutHealthDataView.swift
 //  FitWithFriends
 //
-//  Created by Dan O'Connor on 4/23/22.
+//  Created by Dan O'Connor on 10/29/22.
 //
 
 import SwiftUI
 
+/// "My activity looks wrong"
 struct AboutHealthDataView: View {
+    private struct Step {
+        let title: String
+        let text: String?
+    }
+
+    // Apple's own names for these screens. Health moved under Apps in iOS 18.
+    private let missingSteps = [
+        Step(title: "Open Settings, then Apps, then Health", text: "On this iPhone, not in this app."),
+        Step(title: "Tap Data Access & Devices, then Fit with Friends", text: "If it isn't there, open this app once and tap Continue."),
+        Step(title: "Turn on everything", text: "Then close this app and open it again."),
+    ]
+
+    private let lateSteps = [
+        Step(title: "Open Settings, then Apps, then Fit with Friends", text: nil),
+        Step(title: "Turn on Background App Refresh", text: "Low Power Mode turns it off."),
+    ]
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                Text("We need to access your activity and workout data in order to count it towards your competition points. If you don't grant access, then your workout data recorded from this device will not earn you points.")
-                    .foregroundStyle(.secondary)
+        FWFPage {
+            FWFPageTitle(title: "My activity looks wrong")
+                .accessibilityIdentifier("aboutHealthDataScreen")
+            Text("Your points come from Apple Health. Two switches decide what we can read.")
+                .fwfFont(.body)
+                .foregroundStyle(Color("InkSoft"))
+                .fixedSize(horizontal: false, vertical: true)
 
-                VStack(alignment: .leading, spacing: 8) {
-                    Label("Check Permissions", systemImage: "checkmark.shield")
-                        .font(.headline)
-
-                    Text("If your activity data is not getting counted correctly, please check that you have granted Fit with Friends access to all required Apple Health categories. Go to iOS Settings > Privacy > Health > Fit with Friends and make sure all the options are checked. Then close and re-launch the Fit with Friends app.")
-                        .foregroundStyle(.secondary)
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(Color(.secondarySystemBackground))
-                )
-
-                VStack(alignment: .leading, spacing: 8) {
-                    Label("Background App Refresh", systemImage: "arrow.clockwise")
-                        .font(.headline)
-
-                    Text("If your activity data is getting counted correctly when you open the app, but not while the app is closed, then please go to iOS Settings > Fit with Friends and make sure that the 'Background App Refresh' setting is enabled.")
-                        .foregroundStyle(.secondary)
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(Color(.secondarySystemBackground))
-                )
-            }
-            .padding(16)
+            FWFSectionHeader("Points are missing")
+            stepList(missingSteps)
+            FWFSectionHeader("Points only move when I open the app")
+            stepList(lateSteps)
         }
-        .navigationTitle("About activity data")
+    }
+
+    private func stepList(_ steps: [Step]) -> some View {
+        FWFGroup(dividerInset: 64) {
+            ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                HStack(alignment: .top, spacing: 14) {
+                    StepNumber(number: index + 1)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(step.title)
+                            .fwfFont(.body, weight: .semibold)
+                            .foregroundStyle(Color("Ink"))
+                        if let text = step.text {
+                            Text(text)
+                                .fwfFont(.detail)
+                                .foregroundStyle(Color("InkSoft"))
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 14)
+                .accessibilityElement(children: .combine)
+            }
+        }
     }
 }
 
-struct AboutHealthDataView_Previews: PreviewProvider {
-    static var previews: some View {
-        NavigationView {
-            AboutHealthDataView()
-        }
+private struct StepNumber: View {
+    let number: Int
+    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 30
+
+    var body: some View {
+        Text("\(number)")
+            .font(.system(size: size * 0.5, weight: .bold, design: .rounded))
+            .foregroundStyle(Color("Brand"))
+            .frame(width: size, height: size)
+            .background(Circle().fill(Color("BrandSoft")))
     }
+}
+
+#Preview {
+    AboutHealthDataView()
 }

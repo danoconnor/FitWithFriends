@@ -29,6 +29,9 @@ public class MockCompetitionManager: ICompetitionManager {
     @Published var overviewsLoadState: OverviewsLoadState = .loading
     var overviewsLoadStatePublisher: Published<OverviewsLoadState>.Publisher { $overviewsLoadState }
 
+    @Published var return_overviewsDate: Date? = Date()
+    var overviewsDatePublisher: Published<Date?>.Publisher { $return_overviewsDate }
+
     private var initComplete = false
 
     public init() {

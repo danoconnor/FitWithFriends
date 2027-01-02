@@ -9,11 +9,12 @@
 import XCTest
 
 final class WatchHomeScreenTests: WatchUITestBase {
+    private var emptyState: XCUIElement { app.staticTexts["Who do you\nwant to beat?"] }
+
     func testSignedOutState() {
         launchApp(loggedIn: false)
 
-        // SignedOutView displays "Sign in on iPhone"
-        let signInText = app.staticTexts["Sign in on iPhone"]
+        let signInText = app.staticTexts["Sign in on\nyour iPhone."]
         XCTAssertTrue(signInText.waitForExistence(timeout: 15))
 
         takeScreenshot(name: "Watch_SignedOut")
@@ -22,9 +23,7 @@ final class WatchHomeScreenTests: WatchUITestBase {
     func testNoCompetitionsState() {
         launchApp(loggedIn: true)
 
-        // NoCompetitionsView displays "No competitions"
-        let noCompText = app.staticTexts["No competitions"]
-        XCTAssertTrue(noCompText.waitForExistence(timeout: 30))
+        XCTAssertTrue(emptyState.waitForExistence(timeout: 30))
 
         takeScreenshot(name: "Watch_NoCompetitions")
     }
@@ -34,18 +33,20 @@ final class WatchHomeScreenTests: WatchUITestBase {
 
         launchApp(loggedIn: true, offlineAtLaunch: true)
 
-        // The error shows instead of "No competitions", since we don't know what the user is in
+        // The error shows instead of the empty state, since we don't know what the user is in
         let errorTitle = app.staticTexts["Can't connect"]
         XCTAssertTrue(errorTitle.waitForExistence(timeout: 30))
-        XCTAssertFalse(app.staticTexts["No competitions"].exists)
+        XCTAssertFalse(emptyState.exists)
         takeScreenshot(name: "Watch_CantConnect")
 
         // Trying again while still offline comes back to the error
         let retryButton = app.buttons["retryLoadingCompetitionsButton"]
         if !retryButton.isHittable { app.swipeUp() }
         retryButton.tap()
+        // The error can go away for a moment while it tries
+        _ = errorTitle.waitForNonExistence(timeout: 3)
         XCTAssertTrue(errorTitle.waitForExistence(timeout: 30))
-        XCTAssertFalse(app.staticTexts["No competitions"].exists)
+        XCTAssertFalse(emptyState.exists)
 
         // Trying again once the connection is back loads the competition
         restoreConnection()
@@ -71,8 +72,9 @@ final class WatchHomeScreenTests: WatchUITestBase {
         let card = competitionCard(named: "Spring Showdown")
         XCTAssertTrue(card.waitForExistence(timeout: 30))
 
-        // Verify top-3 leaderboard data is present in the card's label
-        XCTAssertTrue(card.label.contains("Alice Chen"))
+        // It says how the race stands and who's next
+        XCTAssertTrue(card.label.contains("of 5"), card.label)
+        XCTAssertTrue(card.label.contains("behind") || card.label.contains("ahead of") || card.label.contains("Tied with"), card.label)
 
         takeScreenshot(name: "Watch_CompetitionCard")
     }
