@@ -21,6 +21,32 @@ final class ScreenshotTests: FWFUITestBase {
         setupSnapshot(app)
     }
 
+    /// The user's own calories, exercise minutes and stand hours, starting with today and going back.
+    /// The goals are 400, 30 and 12, so most of these days close all rings.
+    private static let ownDays = [
+        (335, 35, 9), (480, 42, 12), (340, 36, 12), (425, 33, 12), (460, 40, 12),
+        (410, 31, 12), (440, 38, 12), (380, 29, 12), (430, 35, 12)
+    ]
+
+    private func day(_ daysAgo: Int) -> Date {
+        Date(timeIntervalSinceNow: -Double(daysAgo) * 24 * 60 * 60)
+    }
+
+    private func seedOwnDays(from first: Int, through last: Int = 0) throws {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withFullDate]
+        formatter.timeZone = .current
+        let summaries: [[String: Any]] = (last...first).map { daysAgo in
+            let (calories, exercise, stand) = Self.ownDays[daysAgo]
+            return ["date": formatter.string(from: day(daysAgo)),
+                    "activeCaloriesBurned": calories, "activeCaloriesGoal": 400,
+                    "exerciseTime": exercise, "exerciseTimeGoal": 30,
+                    "standTime": stand, "standTimeGoal": 12]
+        }
+        let (_, response) = try makeAuthenticatedRequest(method: "POST", path: "activityData/dailySummary", body: ["values": summaries])
+        XCTAssertEqual(response.statusCode, 200, "Failed to save the user's own days")
+    }
+
     /// Takes a picture of the app alone: a new simulator shows alerts and notifications of its own.
     private func picture(_ name: String) {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -57,9 +83,7 @@ final class ScreenshotTests: FWFUITestBase {
     func test02_HomeScreen() throws {
         let competitionId = try createCompetitionForScreenshots(name: competitionName)
         try seedCompetitionWithUsers(competitionId: competitionId)
-        try seedSelfActivityData(daysAgo: 5, caloriesBurned: 340, caloriesGoal: 400,
-                                  exerciseTime: 27, exerciseTimeGoal: 30,
-                                  standTime: 11, standTimeGoal: 12)
+        try seedOwnDays(from: 5)
 
         launchApp(loggedIn: true, isPro: true)
 
@@ -73,9 +97,7 @@ final class ScreenshotTests: FWFUITestBase {
     func test03_CompetitionDetail() throws {
         let competitionId = try createCompetitionForScreenshots(name: competitionName)
         try seedCompetitionWithUsers(competitionId: competitionId)
-        try seedSelfActivityData(daysAgo: 5, caloriesBurned: 340, caloriesGoal: 400,
-                                  exerciseTime: 27, exerciseTimeGoal: 30,
-                                  standTime: 11, standTimeGoal: 12)
+        try seedOwnDays(from: 5)
 
         launchApp(loggedIn: true, isPro: true)
 
@@ -104,9 +126,7 @@ final class ScreenshotTests: FWFUITestBase {
                 ["caloriesBurned": 340, "caloriesGoal": 400, "exerciseTime": 27, "exerciseTimeGoal": 30, "standTime": 11, "standTimeGoal": 12],
             ]
         ])
-        try seedSelfActivityData(daysAgo: 5, caloriesBurned: 340, caloriesGoal: 400,
-                                  exerciseTime: 27, exerciseTimeGoal: 30,
-                                  standTime: 11, standTimeGoal: 12)
+        try seedOwnDays(from: 5)
 
         launchApp(loggedIn: true)
 
@@ -147,19 +167,18 @@ final class ScreenshotTests: FWFUITestBase {
     /// 06 — Competition end view with confetti (1st place finish)
     func test06_CompetitionEndAlert() throws {
         let competitionId = try createCompetitionForScreenshots(name: competitionName)
+        try setCompetitionDates(competitionId: competitionId, start: day(8), end: day(2))
         let seededUserIds = try seedCompetitionWithUsers(competitionId: competitionId)
-        try seedSelfActivityData(daysAgo: 5, caloriesBurned: 340, caloriesGoal: 400,
-                                  exerciseTime: 27, exerciseTimeGoal: 30,
-                                  standTime: 11, standTimeGoal: 12)
+        try seedOwnDays(from: 8, through: 2)
 
         // Archive with points for all users so the leaderboard is fully populated.
-        // Test user is 1st (480 pts) to trigger confetti; seeded users are 2nd–5th.
-        let seededPoints = [420, 370, 240, 180]
+        // Test user is 1st to trigger confetti, with what ownDays add up to; seeded users are 2nd–5th.
+        let seededPoints = [2168, 2035, 1423, 1108]
         let additionalPoints = zip(seededUserIds, seededPoints).map { userId, points in
             (userId: userId, points: points)
         }
         try setCompetitionArchived(competitionId: competitionId,
-                                   userPoints: 480,
+                                   userPoints: 2228,
                                    additionalUserPoints: additionalPoints)
 
         launchApp(loggedIn: true, isPro: true)
