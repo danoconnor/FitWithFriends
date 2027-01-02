@@ -8,7 +8,8 @@ import {
     getEasternDateAndHour,
     dateOnlyToUtcMidnight,
     BOT_ROSTER_FRACTION,
-    BOT_MAX_JOIN_DELAY_HOURS,
+    BOT_MAX_JOIN_HOURS_AFTER_START,
+    LISTED_HOURS_BEFORE_START,
     UNIT_MILE,
 } from '../../utilities/botActivitySimulator';
 import { calculateRingsDailyPoints } from '../../utilities/competitionStandingsHelper';
@@ -244,7 +245,7 @@ describe('public competition bot rosters', () => {
 
     test('bots join over several days instead of all at once', () => {
         const start = new Date('2026-12-21T00:00:00Z');
-        const listedAt = start.getTime() - 24 * 60 * 60 * 1000;
+        const listedAt = start.getTime() - LISTED_HOURS_BEFORE_START * 60 * 60 * 1000;
         const roster = getBotRoster('competition-y', botIds, start);
 
         const joinedAtListing = roster.filter(r => r.joinAt.getTime() === listedAt).length;
@@ -255,7 +256,30 @@ describe('public competition bot rosters', () => {
 
         for (const entry of roster) {
             expect(entry.joinAt.getTime()).toBeGreaterThanOrEqual(listedAt);
-            expect(entry.joinAt.getTime()).toBeLessThanOrEqual(listedAt + BOT_MAX_JOIN_DELAY_HOURS * 60 * 60 * 1000);
+            expect(entry.joinAt.getTime()).toBeLessThanOrEqual(start.getTime() + BOT_MAX_JOIN_HOURS_AFTER_START * 60 * 60 * 1000);
         }
+    });
+
+    test.each([
+        ['winter', '2027-01-04', '2026-12-31T05:17:00Z'],
+        ['summer', '2026-07-06', '2026-07-02T04:17:00Z'],
+    ])('about a third have joined by the first run on Thursday, and more join each day (%s)', (_season, monday, firstRunOnThursday) => {
+        const start = new Date(`${monday}T00:00:00Z`);
+        const firstRun = new Date(firstRunOnThursday).getTime();
+        const joinTimes = competitionIds.slice(0, 20).flatMap(id => getBotRoster(id, botIds, start)).map(r => r.joinAt.getTime());
+        const shareJoinedBy = (time: number) => joinTimes.filter(t => t <= time).length / joinTimes.length;
+
+        expect(shareJoinedBy(firstRun)).toBeGreaterThan(0.3);
+        expect(shareJoinedBy(firstRun)).toBeLessThan(0.4);
+
+        // Friday, Saturday and Sunday each bring new bots
+        for (let day = 1; day <= 3; day++) {
+            const dayMs = 24 * 60 * 60 * 1000;
+            expect(shareJoinedBy(firstRun + day * dayMs)).toBeGreaterThan(shareJoinedBy(firstRun + (day - 1) * dayMs) + 0.05);
+        }
+
+        // Most are in when it starts, and some still find it afterwards
+        expect(shareJoinedBy(start.getTime())).toBeGreaterThan(0.7);
+        expect(shareJoinedBy(start.getTime())).toBeLessThan(0.9);
     });
 });
