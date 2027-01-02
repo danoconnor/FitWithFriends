@@ -71,7 +71,8 @@ class ObjectGraph: IObjectGraph {
         appleAuthenticationManager.authenticationDelegate = authenticationManager
 
         let competitionManager = CompetitionManager(authenticationManager: authenticationManager,
-                                                competitionService: competitionService)
+                                                competitionService: competitionService,
+                                                savedCompetitions: SavedCompetitionsFile())
         self.competitionManager = competitionManager
         healthKitManager = HealthKitManager(activityDataService: activityDataService,
                                             activityUpdateDelegate: competitionManager,

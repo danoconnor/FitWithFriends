@@ -2,251 +2,249 @@
 //  PublicCompetitionDetailView.swift
 //  FitWithFriends
 //
-//  Preview of a public competition the user has not joined yet. Loads the
-//  competition's scoring rules and live leaderboard from the public (non-member)
-//  overview endpoint so the user can size up a competition before deciding to
-//  join. The leaderboard rows are read-only here — drilling into a specific
-//  user's daily details requires membership.
+//  A public competition the user hasn't joined: who's in front, how it's scored, and how to join.
+//  People's days stay private until the user is in it too, so nobody here can be tapped.
 //
 
 import SwiftUI
 
-struct PublicCompetitionDetailView: View {
-    let competition: PublicCompetition
-    let isUserPro: Bool
-    let homepageSheetViewModel: HomepageSheetViewModel
-    let objectGraph: IObjectGraph
+@MainActor
+final class PublicCompetitionViewModel: ObservableObject {
+    @Published private(set) var overview: CompetitionOverview?
+    @Published private(set) var loadFailed = false
+    @Published private(set) var isJoining = false
+    @Published private(set) var isUserPro: Bool
+    @Published var joinFailed = false
+    /// The row from the home screen, for the name while the rest loads.
+    let competition: PublicCompetition?
 
-    @Environment(\.dismiss) private var dismiss
+    private let competitionId: UUID
+    private let competitionManager: ICompetitionManager
 
-    @State private var overview: CompetitionOverview?
-    @State private var isLoading = true
-    @State private var loadFailed = false
-    @State private var showScoringRules = false
-    @State private var joinInProgress = false
-
-    private var loggedInUserId: String? {
-        objectGraph.authenticationManager.loggedInUserId
+    init(competitionId: UUID, competitionManager: ICompetitionManager, subscriptionManager: ISubscriptionManager) {
+        self.competitionId = competitionId
+        self.competitionManager = competitionManager
+        competition = competitionManager.publicCompetitions.first { $0.competitionId == competitionId }
+        isUserPro = subscriptionManager.isUserPro
+        subscriptionManager.isUserProPublisher.receive(on: DispatchQueue.main).assign(to: &$isUserPro)
     }
 
-    var body: some View {
-        NavigationView {
-            ZStack(alignment: .top) {
-                Color("Bg").ignoresSafeArea()
+    var name: String { overview?.competitionName ?? competition?.displayName ?? "" }
 
-                ScrollView {
-                    Text("publicCompetitionDetailScreen")
-                        .frame(width: 0, height: 0)
-                        .opacity(0.001)
-                        .accessibilityIdentifier("publicCompetitionDetailScreen")
-
-                    VStack(spacing: 16) {
-                        Spacer().frame(height: 56)  // room for floating back button
-
-                        if let overview {
-                            CompetitionDetailHeaderView(competitionOverview: overview,
-                                                        isCompleted: overview.bucket == .completed,
-                                                        onShowScoringRules: { showScoringRules = true })
-                                .padding(.horizontal, 20)
-
-                            leaderboard(overview)
-                                .padding(.horizontal, 16)
-                        } else if isLoading {
-                            ProgressView("Loading competition…")
-                                .padding(.top, 80)
-                        } else {
-                            loadErrorState
-                                .padding(.horizontal, 20)
-                                .padding(.top, 40)
-                        }
-
-                        Spacer().frame(height: 120)  // room for floating join CTA
-                    }
-                }
-
-                floatingBack
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
-            }
-            .safeAreaInset(edge: .bottom) {
-                joinCtaBar
-            }
-            .navigationBarHidden(true)
-            .presentationDragIndicator(.visible)
-            .task { await load() }
-            .sheet(isPresented: $showScoringRules) {
-                if let overview {
-                    ScoringRulesSheet(competitionOverview: overview)
-                }
-            }
-        }
-    }
-
-    // MARK: - Leaderboard
-
-    @ViewBuilder
-    private func leaderboard(_ overview: CompetitionOverview) -> some View {
-        let sortedResults = overview.currentResults.sorted()
-
-        VStack(spacing: 10) {
-            HStack {
-                Text(overview.bucket == .completed
-                     ? CompetitionResult(competition: overview, userId: loggedInUserId).standingsTitle
-                     : "Leaderboard")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(Color("Ink"))
-                Spacer()
-            }
-            .padding(.horizontal, 4)
-
-            if sortedResults.isEmpty {
-                Text("No one has joined yet — be the first!")
-                    .font(.subheadline)
-                    .foregroundStyle(Color("InkSoft"))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 24)
-                    .fwfCard()
-            } else {
-                ForEach(Array(sortedResults.enumerated()), id: \.offset) { index, points in
-                    let position = UserPosition(userCompetitionPoints: points, position: UInt(index + 1))
-                    UserCompetitionResultView(
-                        result: position,
-                        isCompetitionActive: overview.isCompetitionActive,
-                        scoringUnit: overview.scoringUnit,
-                        isCurrentUser: points.userId == loggedInUserId
-                    )
-                }
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("publicCompetitionLeaderboard")
-    }
-
-    private var loadErrorState: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "wifi.exclamationmark")
-                .font(.system(size: 32))
-                .foregroundStyle(Color("InkMute"))
-            Text(competition.displayName)
-                .font(.system(size: 22, weight: .semibold, design: .serif))
-                .foregroundStyle(Color("Ink"))
-                .multilineTextAlignment(.center)
-            Text("We couldn't load this competition's details. Check your connection and try again.")
-                .font(.subheadline)
-                .foregroundStyle(Color("InkSoft"))
-                .multilineTextAlignment(.center)
-            FWFSecondaryButton("Try again", icon: "arrow.clockwise") {
-                Task { await load() }
-            }
-            .padding(.top, 4)
-        }
-        .frame(maxWidth: .infinity)
-        .fwfCard()
-    }
-
-    // MARK: - Floating chrome
-
-    private var floatingBack: some View {
-        HStack {
-            Button { dismiss() } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Color("Ink"))
-                    .frame(width: 38, height: 38)
-                    .background(Circle().fill(Color("Surface")))
-                    .shadow(color: Color("Ink").opacity(0.10), radius: 8, x: 0, y: 2)
-            }
-            .buttonStyle(.plain)
-            Spacer()
-        }
-    }
-
-    // MARK: - Join CTA
-
-    @ViewBuilder
-    private var joinCtaBar: some View {
-        VStack(spacing: 0) {
-            Divider().background(Color("Border"))
-
-            Group {
-                if competition.isUserMember {
-                    Label("You've joined", systemImage: "checkmark.circle.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color("Brand"))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                } else if isUserPro {
-                    FWFPrimaryButton(joinInProgress ? "Joining…" : "Join Competition") {
-                        join()
-                    }
-                    .disabled(joinInProgress)
-                    .accessibilityIdentifier("publicCompetitionJoinButton")
-                } else {
-                    FWFPrimaryButton("Upgrade to Pro", icon: "star.fill") {
-                        dismiss()
-                        homepageSheetViewModel.updateState(sheet: .proUpgrade, state: true)
-                    }
-                    .accessibilityIdentifier("publicCompetitionUpgradeButton")
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .background(Color("Bg"))
-        }
-    }
-
-    // MARK: - Actions
-
-    private func load() async {
-        await MainActor.run {
-            isLoading = true
-            loadFailed = false
-        }
+    func load() async {
+        loadFailed = false
         do {
-            let result = try await objectGraph.competitionManager.getPublicCompetitionOverview(competitionId: competition.competitionId)
-            await MainActor.run {
-                self.overview = result
-                self.isLoading = false
-            }
+            overview = try await competitionManager.getPublicCompetitionOverview(competitionId: competitionId)
+        } catch is CancellationError {
+            return
         } catch {
-            Logger.traceError(message: "Failed to load public competition overview for \(competition.competitionId)", error: error)
-            await MainActor.run {
-                self.loadFailed = true
-                self.isLoading = false
-            }
+            Logger.traceError(message: "Failed to load public competition \(competitionId)", error: error)
+            loadFailed = overview == nil
         }
     }
 
-    private func join() {
-        joinInProgress = true
-        Task {
-            do {
-                try await objectGraph.competitionManager.joinPublicCompetition(competitionId: competition.competitionId)
-                await MainActor.run {
-                    joinInProgress = false
-                    dismiss()
-                }
-            } catch {
-                Logger.traceError(message: "Failed to join public competition \(competition.competitionId)", error: error)
-                await MainActor.run { joinInProgress = false }
-            }
+    /// - Returns: whether the user is in the competition now.
+    func join() async -> Bool {
+        isJoining = true
+        defer { isJoining = false }
+        do {
+            try await competitionManager.joinPublicCompetition(competitionId: competitionId)
+            return true
+        } catch {
+            Logger.traceError(message: "Failed to join public competition \(competitionId)", error: error)
+            joinFailed = true
+            return false
         }
     }
 }
 
-struct PublicCompetitionDetailView_Previews: PreviewProvider {
-    static var previews: some View {
-        PublicCompetitionDetailView(
-            competition: PublicCompetition(competitionId: UUID(),
-                                           displayName: "City Step Showdown",
-                                           startDate: Date(),
-                                           endDate: Date().addingTimeInterval(7 * 86_400),
-                                           memberCount: 12,
-                                           isUserMember: false),
-            isUserPro: true,
-            homepageSheetViewModel: HomepageSheetViewModel(appProtocolHandler: MockAppProtocolHandler(),
-                                                           healthKitManager: MockHealthKitManager()),
-            objectGraph: MockObjectGraph()
-        )
+struct PublicCompetitionDetailView: View {
+    private let objectGraph: IObjectGraph
+    private let onSeeAll: () -> Void
+    private let onUpgrade: () -> Void
+    private let onJoined: () -> Void
+
+    @StateObject private var viewModel: PublicCompetitionViewModel
+    @State private var showsScoring = false
+
+    private static let peopleShown = 5
+
+    init(competitionId: UUID,
+         objectGraph: IObjectGraph,
+         onSeeAll: @escaping () -> Void = {},
+         onUpgrade: @escaping () -> Void = {},
+         onJoined: @escaping () -> Void = {}) {
+        self.objectGraph = objectGraph
+        self.onSeeAll = onSeeAll
+        self.onUpgrade = onUpgrade
+        self.onJoined = onJoined
+        _viewModel = StateObject(wrappedValue: PublicCompetitionViewModel(competitionId: competitionId,
+                                                                          competitionManager: objectGraph.competitionManager,
+                                                                          subscriptionManager: objectGraph.subscriptionManager))
+    }
+
+    var body: some View {
+        FWFPage {
+            FWFPageTitle(title: viewModel.name, subtitle: subtitle)
+                .accessibilityIdentifier("publicCompetitionDetailScreen")
+
+            if let overview = viewModel.overview {
+                content(overview, standings: overview.standings(for: nil))
+            } else if viewModel.loadFailed {
+                failedCard
+            } else {
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 80)
+                    .accessibilityLabel("Loading")
+            }
+        } footer: {
+            joinButtons
+        }
+        .task { await viewModel.load() }
+        .sheet(isPresented: $showsScoring) {
+            if let overview = viewModel.overview {
+                ScoringRulesSheet(competition: overview, competitionManager: objectGraph.competitionManager, userId: nil)
+            }
+        }
+        .alert("You're not in yet", isPresented: $viewModel.joinFailed) {
+            Button("OK") {}
+        } message: {
+            Text("Something went wrong while joining. Check your connection and try again.")
+        }
+    }
+
+    private var days: CompetitionDays? { viewModel.overview?.days ?? viewModel.competition?.days }
+
+    private var subtitle: String {
+        guard let days else { return "Open to anyone" }
+        let hasStarted = Date() >= days.firstDay
+        return "Open to anyone · \(hasStarted ? "ends \(days.lastDay.fwfWeekdayMonthDay)" : "starts \(days.firstDay.fwfWeekdayMonthDay)")"
+    }
+
+    @ViewBuilder
+    private func content(_ overview: CompetitionOverview, standings: Standings) -> some View {
+        Button { showsScoring = true } label: {
+            PublicRaceCard(competition: overview, standings: standings)
+        }
+        .buttonStyle(FWFPressableStyle())
+        .accessibilityHint("Shows how scoring works")
+        .accessibilityIdentifier("scoringRulesButton")
+
+        if standings.count > 0 {
+            FWFSectionHeader(standings.hasScores ? "Standings, in \(ScoringValueFormatter.longUnitName(overview.scoringUnit))" : "Who's in") {
+                if standings.count > Self.peopleShown {
+                    FWFTextButton("See all \(standings.count.formatted())", action: onSeeAll)
+                        .accessibilityIdentifier("seeAllStandingsButton")
+                }
+            }
+            StandingsList(standings: standings, limit: Self.peopleShown)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("publicCompetitionLeaderboard")
+        }
+    }
+
+    private var failedCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Can't load this competition")
+                .fwfFont(.name)
+                .foregroundStyle(Color("Ink"))
+            Text("Check your connection and try again.")
+                .fwfFont(.detail)
+                .foregroundStyle(Color("InkSoft"))
+            FWFButton("Try again", kind: .tinted) { Task { await viewModel.load() } }
+        }
+        .fwfCard()
+    }
+
+    @ViewBuilder
+    private var joinButtons: some View {
+        if viewModel.isUserPro {
+            FWFButton("Join \(viewModel.name)", isBusy: viewModel.isJoining) {
+                Task {
+                    if await viewModel.join() { onJoined() }
+                }
+            }
+            .accessibilityIdentifier("publicCompetitionJoinButton")
+            footnote("Everyone in the app can see your \(ScoringValueFormatter.longUnitName(viewModel.overview?.scoringUnit ?? .points)) here.")
+        } else {
+            FWFButton("Join with Pro", action: onUpgrade)
+                .accessibilityIdentifier("publicCompetitionUpgradeButton")
+            footnote("Pro is \(objectGraph.subscriptionManager.proMonthlyPrice) a month. Cancel any time.")
+        }
+    }
+
+    private func footnote(_ text: String) -> some View {
+        Text(text)
+            .fwfFont(.caption)
+            .foregroundStyle(Color("InkSoft"))
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// The blue card of a public competition: everyone as a dot, faces for the three in front.
+private struct PublicRaceCard: View {
+    let competition: CompetitionOverview
+    let standings: Standings
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var peopleText: String {
+        let count = standings.count
+        let people = count == 1 ? "1 person" : "\(count.formatted()) people"
+        return competition.hasCompetitionStarted ? "\(people) racing" : "\(people) in"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            FWFAdaptiveStack(verticalAlignment: .firstTextBaseline) {
+                Text(peopleText).fwfFont(.heading)
+                Spacer(minLength: 0)
+                Text(competition.hasCompetitionStarted ? competition.days.leftText() : "Starts \(competition.days.startText())")
+                    .fwfFont(.detail, weight: .semibold)
+            }
+            if standings.hasScores, standings.count > 1, !dynamicTypeSize.isAccessibilitySize {
+                RaceLineView(line: RaceLine(standings: standings, detail: .leaders(3))).padding(.top, 20)
+            }
+            FWFDivider(color: .white.opacity(0.25)).padding(.vertical, 13)
+            HStack {
+                Text(competition.scoringRules.scoredByText)
+                    .fwfFont(.detail, weight: .semibold)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 8)
+                FWFChevron(color: .white)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fwfBlueCard()
+    }
+}
+
+/// Everyone in a public competition.
+struct PublicStandingsView: View {
+    @StateObject private var viewModel: PublicCompetitionViewModel
+
+    init(competitionId: UUID, objectGraph: IObjectGraph) {
+        _viewModel = StateObject(wrappedValue: PublicCompetitionViewModel(competitionId: competitionId,
+                                                                          competitionManager: objectGraph.competitionManager,
+                                                                          subscriptionManager: objectGraph.subscriptionManager))
+    }
+
+    var body: some View {
+        FWFPage {
+            FWFPageTitle(title: "Standings", subtitle: viewModel.name)
+            if let standings = viewModel.overview?.standings(for: nil) {
+                StandingsList(standings: standings)
+            } else if viewModel.loadFailed {
+                FWFNotice(title: "Can't load the standings", message: "Check your connection, then pull down to try again.")
+            } else {
+                ProgressView().frame(maxWidth: .infinity).padding(.top, 80).accessibilityLabel("Loading")
+            }
+        }
+        .refreshable { await viewModel.load() }
+        .task { await viewModel.load() }
     }
 }

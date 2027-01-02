@@ -2,78 +2,94 @@
 //  UserNameInputView.swift
 //  FitWithFriends
 //
-//  Created by Dan O'Connor on 7/29/25.
+//  Created by Dan O'Connor on 7/12/25.
 //
 
 import SwiftUI
 
+/// Apple only gives us someone's name the first time they sign in, so sometimes we have to ask.
 struct UserNameInputView: View {
+    private enum Field { case first, last }
+
+    let completion: (String, String) -> Void
+
     @State private var firstName = ""
     @State private var lastName = ""
+    @FocusState private var focus: Field?
     @Environment(\.dismiss) private var dismiss
-    
-    let completion: (String, String) -> Void
-    
+
+    private var trimmedFirstName: String { firstName.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var trimmedLastName: String { lastName.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var isComplete: Bool { !trimmedFirstName.isEmpty && !trimmedLastName.isEmpty }
+
     var body: some View {
-        NavigationView {
-            VStack(spacing: 24) {
-                VStack(spacing: 16) {
-                    Text("Complete Your Profile")
-                        .font(.title2)
-                        .fontWeight(.semibold)
-                    
-                    Text("Please enter your name to complete your account setup")
-                        .multilineTextAlignment(.center)
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal)
-                }
-                
-                VStack(alignment: .leading, spacing: 20) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("First Name")
-                            .font(.subheadline)
-                            .fontWeight(.medium)
-                        TextField("Enter your first name", text: $firstName)
-                            .textFieldStyle(RoundedBorderTextFieldStyle())
-                            .autocapitalization(.words)
-                            .disableAutocorrection(true)
-                    }
-                    
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Last Name")
-                            .font(.subheadline)
-                            .fontWeight(.medium)
-                        TextField("Enter your last name", text: $lastName)
-                            .textFieldStyle(RoundedBorderTextFieldStyle())
-                            .autocapitalization(.words)
-                            .disableAutocorrection(true)
-                    }
-                }
-                .padding(.horizontal)
-                
-                Button("Continue") {
-                    let trimmedFirstName = firstName.trimmingCharacters(in: .whitespacesAndNewlines)
-                    let trimmedLastName = lastName.trimmingCharacters(in: .whitespacesAndNewlines)
-                    completion(trimmedFirstName, trimmedLastName)
-                    dismiss()
-                }
-                .disabled(firstName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-                          lastName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .buttonStyle(.borderedProminent)
-                .padding(.horizontal)
-                
-                Spacer()
+        FWFTaskSheet(onClose: { dismiss() }) {
+            FWFHeadline(first: "What should friends", second: "call you?", style: .title)
+            Text("This is the name in every standing.")
+                .fwfFont(.detail)
+                .foregroundStyle(Color("InkSoft"))
+
+            FWFGroup(dividerInset: 20) {
+                field("First name", text: $firstName, field: .first)
+                    .textContentType(.givenName)
+                    .submitLabel(.next)
+                    .onSubmit { focus = .last }
+                field("Last name", text: $lastName, field: .last)
+                    .textContentType(.familyName)
+                    .submitLabel(.done)
+                    .onSubmit(finish)
             }
-            .padding(.top, 24)
-            .navigationBarTitleDisplayMode(.inline)
+
+            if !trimmedFirstName.isEmpty || !trimmedLastName.isEmpty {
+                FWFAdaptiveStack {
+                    FriendFace(userId: "", initials: Racer.initials(firstName: trimmedFirstName, lastName: trimmedLastName), isYou: true)
+                    Text([trimmedFirstName, trimmedLastName].filter { !$0.isEmpty }.joined(separator: " "))
+                        .fwfFont(.body, weight: .semibold)
+                        .foregroundStyle(Color("Ink"))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text("how friends see you")
+                        .fwfFont(.detail)
+                        .foregroundStyle(Color("InkSoft"))
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color("BrandSoft")))
+                .accessibilityElement(children: .combine)
+            }
+
+            FWFButton("Continue", action: finish)
+                .disabled(!isComplete)
+                .accessibilityIdentifier("nameContinueButton")
         }
+        .onAppear { focus = .first }
+    }
+
+    private func field(_ label: String, text: Binding<String>, field: Field) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(label)
+                .fwfFont(.caption)
+                .foregroundStyle(Color("InkSoft"))
+                .accessibilityHidden(true)
+            TextField("", text: text)
+                .fwfFont(.heading)
+                .foregroundStyle(Color("Ink"))
+                .textInputAutocapitalization(.words)
+                .autocorrectionDisabled()
+                .focused($focus, equals: field)
+                .accessibilityLabel(label)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 11)
+        .contentShape(Rectangle())
+        .onTapGesture { focus = field }
+    }
+
+    private func finish() {
+        guard isComplete else { return }
+        completion(trimmedFirstName, trimmedLastName)
     }
 }
 
-struct UserNameInputView_Previews: PreviewProvider {
-    static var previews: some View {
-        UserNameInputView { firstName, lastName in
-            print("Name entered: \(firstName) \(lastName)")
-        }
-    }
+#Preview {
+    UserNameInputView { _, _ in }
 }

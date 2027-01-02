@@ -2,82 +2,88 @@
 //  PermissionPromptView.swift
 //  FitWithFriends
 //
-//  Created by Dan O'Connor on 11/27/20.
+//  Created by Dan O'Connor on 6/26/22.
 //
 
+import HealthKit
 import SwiftUI
 
+/// Explains what the app reads before Apple's own Health access screen comes up.
 struct PermissionPromptView: View {
-    private let objectGraph: IObjectGraph
-    private let permissionPromptViewModel: PermissionPromptViewModel
+    private let viewModel: PermissionPromptViewModel
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     init(homepageSheetViewModel: HomepageSheetViewModel, objectGraph: IObjectGraph) {
-        self.objectGraph = objectGraph
-        permissionPromptViewModel = PermissionPromptViewModel(healthKitManager: objectGraph.healthKitManager,
-                                                              homepageSheetViewModel: homepageSheetViewModel)
+        viewModel = PermissionPromptViewModel(healthKitManager: objectGraph.healthKitManager,
+                                              homepageSheetViewModel: homepageSheetViewModel)
     }
 
+    private static let sampleRings = ActivitySummaryDTO(date: Date(),
+                                                        activeEnergyBurned: 420,
+                                                        activeEnergyBurnedGoal: 500,
+                                                        appleExerciseTime: 35,
+                                                        appleExerciseTimeGoal: 30,
+                                                        appleStandHours: 8,
+                                                        appleStandHoursGoal: 12).hkActivitySummary
+
     var body: some View {
-        NavigationView {
-            VStack(spacing: 0) {
-                ScrollView {
-                    VStack(spacing: 24) {
-                        // Icon header
-                        Image(systemName: "heart.fill")
-                            .font(.system(size: 56))
-                            .foregroundStyle(.red)
-                            .padding(24)
-                            .background(
-                                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                    .fill(Color.red.opacity(0.1))
-                            )
-                            .padding(.top, 16)
-
-                        // Feature rows
-                        VStack(alignment: .leading, spacing: 20) {
-                            FWFFeatureRow(
-                                icon: "checkmark.shield.fill",
-                                color: .green,
-                                title: "Grant Access",
-                                description: "Please grant access to all requested permissions on the next screen so we can count your activity towards competition points."
-                            )
-
-                            FWFFeatureRow(
-                                icon: "lock.fill",
-                                color: Color("BrandFill"),
-                                title: "Your Privacy",
-                                description: "We take your privacy seriously and do not share your data with any 3rd parties or advertisers. Only you and the people in your competition group will have access."
-                            )
-
-                            FWFFeatureRow(
-                                icon: "gearshape.fill",
-                                color: .gray,
-                                title: "Change Anytime",
-                                description: "You can update permissions later in iOS Settings > Privacy > Health > Fit with Friends."
-                            )
-                        }
-                        .padding(.horizontal, 8)
-                    }
-                    .padding(.horizontal, 16)
+        FWFTaskSheet(onClose: { viewModel.dismiss() }) {
+            VStack(alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .center, spacing: 12) {
+                // Large text needs the room more than the picture does
+                if !dynamicTypeSize.isAccessibilitySize {
+                    ActivityRingView(activitySummary: Self.sampleRings)
+                        .frame(width: 124, height: 124)
+                        .padding(.bottom, 12)
+                        .accessibilityHidden(true)
                 }
-
-                // Buttons
-                FWFPrimaryButton("Next") {
-                    permissionPromptViewModel.requestHealthPermission()
-                }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 16)
+                FWFHeadline(first: "Your rings",
+                            second: "keep the score.",
+                            style: .title,
+                            alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .center)
+                    .accessibilityIdentifier("healthPromptScreen")
+                Text("We read these from Apple Health to count your points.")
+                    .fwfFont(.body)
+                    .foregroundStyle(Color("InkSoft"))
+                    .multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .leading : .center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .navigationTitle("Health data access")
+            .frame(maxWidth: .infinity, alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .center)
+            .padding(.bottom, 8)
+
+            FWFGroup {
+                row("Activity rings", detail: "Move, Exercise and Stand", icon: "circle.circle")
+                row("Steps and distance", detail: "For step and distance competitions", icon: "shoeprints.fill")
+                row("Workouts", detail: "Type, time, distance and calories", icon: "dumbbell")
+            }
+
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "lock")
+                    .fwfScaledFont(size: 15, weight: .semibold)
+                    .accessibilityHidden(true)
+                Text("People in your competitions see your totals, and public standings are open to everyone in the app. Nothing is shared with advertisers.")
+                    .fwfFont(.detail)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(Color("InkSoft"))
+            .padding(.horizontal, 4)
+        } footer: {
+            FWFButton("Continue") { viewModel.requestHealthPermission() }
+                .accessibilityIdentifier("healthPromptContinueButton")
+            Text("On the next screen, tap Turn On All.")
+                .fwfFont(.caption)
+                .foregroundStyle(Color("InkSoft"))
+                .multilineTextAlignment(.center)
         }
-        .presentationDragIndicator(.visible)
+    }
+
+    private func row(_ title: String, detail: String, icon: String) -> some View {
+        FWFRow(title, subtitle: detail) { FWFIconTile(icon: icon) }
+            .accessibilityElement(children: .combine)
     }
 }
 
-struct PermissionPromptView_Previews: PreviewProvider {
-    static var previews: some View {
-        PermissionPromptView(homepageSheetViewModel: HomepageSheetViewModel(appProtocolHandler: MockAppProtocolHandler(),
-                                                                            healthKitManager: MockHealthKitManager()),
-                             objectGraph: MockObjectGraph())
-    }
+#Preview {
+    PermissionPromptView(homepageSheetViewModel: HomepageSheetViewModel(appProtocolHandler: MockAppProtocolHandler(),
+                                                                        healthKitManager: MockHealthKitManager()),
+                         objectGraph: MockObjectGraph())
 }
