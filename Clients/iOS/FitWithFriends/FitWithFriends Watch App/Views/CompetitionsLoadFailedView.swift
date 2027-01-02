@@ -10,28 +10,24 @@ struct CompetitionsLoadFailedView: View {
     let onRetry: () -> Void
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 6) {
-                Image(systemName: "wifi.exclamationmark")
-                    .font(.system(size: 24))
-                    .foregroundStyle(Color("FwFBrandingColor"))
-                    .accessibilityHidden(true)
-                Text("Can't connect")
-                    .font(.headline)
-                    .multilineTextAlignment(.center)
-                Text("Check your connection, then try again.")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                Button("Try again", action: onRetry)
-                    .accessibilityIdentifier("retryLoadingCompetitionsButton")
-                    .padding(.top, 4)
+        WatchMessageView(headline: "Can't connect", message: "Check your connection, then try again.") {
+            Image(systemName: "wifi.slash")
+                .font(.system(size: 24, weight: .semibold))
+                .foregroundStyle(WatchPalette.warning)
+                .accessibilityHidden(true)
+        } bottom: {
+            Button(action: onRetry) {
+                Text("Try again")
+                    .watchFont(17, weight: .semibold)
+                    .foregroundStyle(FWFPalette.deepBlue)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(Capsule().fill(.white))
             }
-            .padding(.horizontal, 8)
-            .frame(maxWidth: .infinity)
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("retryLoadingCompetitionsButton")
+            .padding(.top, 4)
         }
-        // Scrolling content gets a large title by default, which would push the button off screen
-        .navigationBarTitleDisplayMode(.inline)
+        .watchBackground(WatchPalette.quiet)
         .accessibilityIdentifier("competitionsLoadFailedView")
     }
 }

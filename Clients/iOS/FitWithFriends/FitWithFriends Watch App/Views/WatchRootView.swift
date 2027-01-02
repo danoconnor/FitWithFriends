@@ -25,7 +25,6 @@ struct WatchRootView: View {
     var body: some View {
         NavigationStack {
             content
-                .navigationTitle("Competitions")
         }
         .onAppear {
             refreshIfNeeded()
@@ -41,9 +40,7 @@ struct WatchRootView: View {
     private var content: some View {
         switch viewModel.displayState {
         case .loading:
-            ProgressView()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityIdentifier("loadingView")
+            WatchLoadingView()
         case .signedOut:
             SignedOutView()
         case .loadFailed:
@@ -57,6 +54,7 @@ struct WatchRootView: View {
                 overviews: overviews,
                 currentUserId: objectGraph.authenticationManager.loggedInUserId,
                 competitionManager: objectGraph.competitionManager,
+                staleTime: viewModel.staleScoresTime,
                 onRefresh: { await forceRefresh() }
             )
         }

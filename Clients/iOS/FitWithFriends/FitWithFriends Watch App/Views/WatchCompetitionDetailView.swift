@@ -7,34 +7,38 @@
 
 import SwiftUI
 
+/// Everyone in a competition, best first.
 struct WatchCompetitionDetailView: View {
-    let viewModel: WatchCompetitionDetailViewModel
+    let competition: CompetitionOverview
+    let currentUserId: String?
     let competitionManager: ICompetitionManager
 
+    private var standings: Standings { competition.standings(for: currentUserId) }
+
     var body: some View {
+        let standings = standings
         List {
+            // Points need no explaining; "48,210" does
             Section {
-                ForEach(viewModel.leaderboardEntries, id: \.position) { entry in
+                ForEach(standings.racers) { racer in
                     NavigationLink {
-                        WatchUserCompetitionDailyDetailsView(
-                            competitionId: viewModel.competition.competitionId,
-                            userId: entry.userId,
-                            userName: entry.displayName,
-                            competitionManager: competitionManager)
+                        WatchPersonView(competitionId: competition.competitionId, racer: racer, currentUserId: currentUserId, competitionManager: competitionManager)
                     } label: {
-                        WatchUserResultRow(entry: entry, isCompetitionActive: viewModel.isCompetitionActive)
+                        WatchUserResultRow(racer: racer, unit: standings.unit, showsPlace: standings.hasScores)
                     }
+                    .listRowBackground(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(racer.isYou ? FWFPalette.you : WatchPalette.row))
                 }
             } header: {
-                Text(viewModel.userPositionDescription)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                if standings.unit != .points {
+                    Text("In \(ScoringValueFormatter.longUnitName(standings.unit))")
+                        .watchFont(15)
+                        .foregroundStyle(WatchPalette.secondaryText)
+                        .textCase(nil)
+                }
             }
         }
-        #if os(watchOS)
-        .listStyle(.carousel)
-        #endif
-        .navigationTitle(viewModel.competitionName)
+        .watchTitle("Standings")
+        .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("competitionDetailView")
     }
 }

@@ -20,11 +20,14 @@ class CompetitionsPagerViewModel: ObservableObject {
     }
 
     @Published private(set) var displayState: DisplayState = .loading
+    /// When the scores on screen were loaded, like "6:20 PM". Nil unless they can't be updated right now.
+    @Published private(set) var staleScoresTime: String?
 
     private let authenticationManager: IAuthenticationManager
     private let competitionManager: ICompetitionManager
     private var cancellables = Set<AnyCancellable>()
     private var overviewsLoadState: OverviewsLoadState = .loading
+    private var overviewsDate: Date?
 
     init(authenticationManager: IAuthenticationManager,
          competitionManager: ICompetitionManager) {
@@ -49,10 +52,23 @@ class CompetitionsPagerViewModel: ObservableObject {
                 self.recomputeDisplayState(loginState: authenticationManager.loginState)
             }
             .store(in: &cancellables)
+
+        competitionManager.overviewsDatePublisher
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] newValue in
+                self?.overviewsDate = newValue
+                self?.updateStaleScoresTime()
+            }
+            .store(in: &cancellables)
+    }
+
+    private func updateStaleScoresTime() {
+        staleScoresTime = overviewsLoadState == .failed ? overviewsDate?.fwfTimeOrDay : nil
     }
 
     /// Exposed for tests and for triggering a recompute after external state changes.
     func recomputeDisplayState(loginState: LoginState) {
+        updateStaleScoresTime()
         switch loginState {
         case .notLoggedIn:
             displayState = .signedOut

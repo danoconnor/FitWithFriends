@@ -9,20 +9,15 @@ import SwiftUI
 
 struct SignedOutView: View {
     var body: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "iphone.and.arrow.forward")
-                .font(.system(size: 28))
-                .foregroundStyle(Color("FwFBrandingColor"))
-            Text("Sign in on iPhone")
-                .font(.headline)
-                .multilineTextAlignment(.center)
-            Text("Open FitWithFriends on your iPhone to sign in, then return here.")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
+        WatchMessageView(headline: "Sign in on\nyour iPhone.", message: "Open Fit with Friends there and your standings appear here.") {
+            Image(systemName: "figure.run")
+                .font(.system(size: 23, weight: .bold))
+                .foregroundStyle(FWFPalette.deepBlue)
+                .frame(width: 44, height: 44)
+                .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(.white))
+                .accessibilityHidden(true)
         }
-        .padding(.horizontal, 8)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .watchBackground(WatchPalette.race)
         .accessibilityIdentifier("signedOutView")
     }
 }

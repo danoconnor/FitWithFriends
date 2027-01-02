@@ -7,57 +7,59 @@
 
 import SwiftUI
 
+/// A person in the standings: their place, name and score.
 struct WatchUserResultRow: View {
-    let entry: WatchCompetitionDetailViewModel.LeaderboardEntry
-    let isCompetitionActive: Bool
+    let racer: Racer
+    let unit: ScoringUnit
+    /// Places mean nothing before somebody has scored.
+    var showsPlace = true
 
-    private var positionBackgroundColor: Color {
-        switch entry.position {
-        case 1: return Color.gold
-        case 2: return Color.silver
-        case 3: return Color.bronze
-        default: return Color.clear
-        }
-    }
+    @ScaledMetric(relativeTo: .body) private var medalSize: CGFloat = 23
 
     var body: some View {
         HStack(spacing: 8) {
-            positionBadge
-                .frame(width: 22, height: 22)
-
-            VStack(alignment: .leading, spacing: 0) {
-                Text(entry.displayName)
-                    .font(.caption.weight(entry.isCurrentUser ? .bold : .medium))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                if isCompetitionActive && entry.pointsToday > 0 {
-                    Text("+\(entry.pointsToday) today")
-                        .font(.system(size: 9))
-                        .foregroundStyle(.secondary)
-                }
+            if showsPlace {
+                let medal = FWFPalette.medal(for: racer.place)
+                Text("\(racer.place)")
+                    .font(.system(size: medalSize * 0.6, weight: .bold, design: .rounded))
+                    .foregroundStyle(medal == nil ? WatchPalette.secondaryText : FWFPalette.medalInk)
+                    .frame(minWidth: medalSize, minHeight: medalSize)
+                    .background { if let medal { Circle().fill(medal) } }
+                    .accessibilityLabel(Standings.ordinal(racer.place))
             }
-
-            Spacer()
-
-            Text("\(entry.totalPoints)")
-                .font(.footnote.weight(.semibold).monospacedDigit())
+            // Names are short here, but next to a large number they still need a line of their own
+            ViewThatFits(in: .horizontal) {
+                inline(size: 17)
+                inline(size: 15)
+                VStack(alignment: .leading, spacing: 0) {
+                    name(size: 17).minimumScaleFactor(0.8)
+                    score(size: 17)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
-        .accessibilityIdentifier("userRow_\(entry.displayName)")
+        .foregroundStyle(.white)
+        .lineLimit(1)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("userRow_\(racer.fullName)")
     }
 
-    @ViewBuilder
-    private var positionBadge: some View {
-        ZStack {
-            if entry.isTopThree {
-                Circle()
-                    .fill(positionBackgroundColor)
-            } else {
-                Circle()
-                    .stroke(Color.secondary.opacity(0.5), lineWidth: 1)
-            }
-            Text("\(entry.position)")
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(entry.isTopThree ? Color.white : Color.secondary)
+    private func inline(size: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            name(size: size)
+            Spacer(minLength: 6)
+            score(size: size)
         }
+    }
+
+    private func name(size: CGFloat) -> some View {
+        Text(racer.isYou ? "You" : racer.shortName)
+            .watchFont(size, weight: racer.isYou ? .bold : .medium)
+    }
+
+    private func score(size: CGFloat) -> some View {
+        Text(ScoringValueFormatter.formatCompact(racer.score, unit: unit))
+            .watchFont(size, weight: .bold, design: .rounded)
+            .monospacedDigit()
     }
 }
