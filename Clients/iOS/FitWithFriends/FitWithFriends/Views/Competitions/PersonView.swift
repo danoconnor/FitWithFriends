@@ -45,7 +45,7 @@ struct PersonView: View {
     private func header(_ racer: Racer) -> some View {
         FWFAdaptiveStack(spacing: 14) {
             FriendFace(racer, size: 60)
-            FWFPageTitle(title: racer.fullName, subtitle: viewModel.placeText)
+            FWFPageTitle(title: .verbatim(racer.fullName), subtitle: viewModel.placeText)
                 .accessibilityIdentifier("personScreen")
         }
     }
@@ -70,7 +70,7 @@ struct PersonView: View {
             if !dynamicTypeSize.isAccessibilitySize, !viewModel.days.isEmpty {
                 FWFDivider()
                 DayChart(days: viewModel.days.reversed(),
-                         name: racer.isYou ? "You" : racer.shortName,
+                         name: racer.shortListName,
                          color: racer.isYou ? FWFPalette.you : FWFPalette.friend(racer.colorIndex),
                          unit: viewModel.unit)
             }
@@ -101,7 +101,7 @@ private struct DayRow: View {
     let unit: ScoringUnit
 
     private var title: String {
-        Calendar.current.isDateInToday(day.date) ? "Today" : day.date.fwfWeekdayMonthDay
+        Calendar.current.isDateInToday(day.date) ? String(localized: "Today") : day.date.fwfWeekdayMonthDay.startingWithCapital
     }
 
     var body: some View {
@@ -167,8 +167,8 @@ private struct DayChart: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 14) {
                 legend(name, color: color)
-                if comparesWithYou { legend("You", color: FWFPalette.you) }
-                Text("\(ScoringValueFormatter.longUnitName(unit)) each day")
+                if comparesWithYou { legend(Racer.you, color: FWFPalette.you) }
+                Text("\(ScoringValueFormatter.longUnitName(unit)) each day", comment: "What a chart shows: 'points each day'")
                     .foregroundStyle(Color("InkSoft"))
             }
             .fwfFont(.caption)
@@ -211,7 +211,7 @@ private struct DayChart: View {
                 bar(day.score, color: color)
                 if let yourScore = day.yourScore { bar(yourScore, color: FWFPalette.you) }
             }
-            Text(isToday ? "Today" : day.date.formatted(.dateTime.weekday(.abbreviated)))
+            Text(isToday ? String(localized: "Today") : day.date.formatted(.dateTime.weekday(.abbreviated)).startingWithCapital)
                 .fwfFont(.caption, weight: isToday ? .bold : .regular)
                 .foregroundStyle(isToday ? Color("Ink") : Color("InkSoft"))
         }
@@ -231,9 +231,9 @@ private struct DayChart: View {
     }
 
     private var spokenDescription: String {
-        guard comparesWithYou else { return "A chart of \(name == "You" ? "your" : "\(name)'s") days." }
+        guard comparesWithYou else { return String(localized: "A chart of your days.", comment: "Read aloud") }
         let ahead = days.filter { $0.score > ($0.yourScore ?? 0) }.count
-        return "\(name) scored more than you on \(ahead) of \(days.count) days."
+        return String(localized: "\(name) scored more than you on \(ahead) of \(days.count) days.", comment: "A name, a number of days and the number of days in all. Read aloud.")
     }
 }
 

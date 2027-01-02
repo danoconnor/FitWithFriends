@@ -57,14 +57,16 @@ final class PersonViewModel: ObservableObject {
     /// "1st of 5 · 390 ahead of you"
     var placeText: String? {
         guard let standings, let racer, standings.hasScores else { return nil }
-        let place = "\(Standings.ordinal(racer.place)) of \(standings.count)"
+        let place = Standings.ordinal(racer.place, of: standings.count)
         if isYou { return [place, standings.headlineGap?.title].compactMap { $0 }.joined(separator: " · ") }
         guard let gap = standings.gap(to: racer) else { return place }
+        let gapText: String
         switch gap.direction {
-        case .ahead: return "\(place) · \(gap.amount) ahead of you"
-        case .behind: return "\(place) · \(gap.amount) behind you"
-        case .level: return "\(place) · tied with you"
+        case .ahead: gapText = String(localized: "\(gap.amount) ahead of you", comment: "About someone else: '390 ahead of you'")
+        case .behind: gapText = String(localized: "\(gap.amount) behind you", comment: "About someone else: '390 behind you'")
+        case .level: gapText = String(localized: "tied with you", comment: "About someone else")
         }
+        return "\(place) · \(gapText)"
     }
 
     /// The competition's days that have started, the latest first.
@@ -111,10 +113,11 @@ final class PersonViewModel: ObservableObject {
 
     /// "420 cal · 38 min · 12 hr". Nil where the score says it all, as it does for steps.
     func detail(for day: Day) -> String? {
-        guard let summary = day.summary else { return "No activity recorded" }
+        guard let summary = day.summary else { return String(localized: "No activity recorded") }
         guard competition?.scoringRules.kind == .rings else { return nil }
         return ScoringRing.allCases
-            .map { "\(summary.amount(for: $0).formatted()) \($0.unitName)" }
+            // A number stays on the same line as its unit
+            .map { $0.text(for: summary.amount(for: $0)).replacingOccurrences(of: " ", with: "\u{00A0}") }
             .joined(separator: " · ")
     }
 }

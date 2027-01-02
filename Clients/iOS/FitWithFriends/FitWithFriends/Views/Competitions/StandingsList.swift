@@ -51,7 +51,7 @@ struct StandingsRow: View {
 
     private var todayText: String? {
         guard showsToday, let today = racer.today else { return nil }
-        return "+\(ScoringValueFormatter.formatCompact(today, unit: unit)) today"
+        return ScoringValueFormatter.todayText(today, unit: unit, showsUnit: false)
     }
 
     private var score: some View {
@@ -112,9 +112,10 @@ struct StandingsRow: View {
     }
 
     private var spokenDescription: String {
-        let place = showsPlace ? "\(racer.isTied ? "Tied for " : "")\(Standings.ordinal(racer.place))" : nil
+        let ordinal = Standings.ordinal(racer.place)
+        let place = racer.isTied ? String(localized: "Tied for \(ordinal)", comment: "A place shared with others: 'Tied for 3rd'. Read aloud.") : ordinal
         let today = todayText.map { $0.replacingOccurrences(of: "+", with: "") }
-        return [place, racer.listName, ScoringValueFormatter.format(racer.score, unit: unit), today]
+        return [showsPlace ? place : nil, racer.listName, ScoringValueFormatter.format(racer.score, unit: unit), today]
             .compactMap { $0 }
             .joined(separator: ", ")
     }

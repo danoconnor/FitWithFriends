@@ -2,13 +2,47 @@
 //  ScreenshotTests.swift
 //  FitWithFriends UITests
 //
-//  Captures App Store screenshots. Run via: bundle exec fastlane screenshots
+//  Captures App Store screenshots in the language fastlane asks for. Run via: bundle exec fastlane screenshots
 //  Requires Docker to be installed (the lane manages compose up/down).
 //
 
 import XCTest
 
 final class ScreenshotTests: FWFUITestBase {
+    private var competitionName: String { ScreenshotNames.competition(Snapshot.deviceLanguage) }
+
+    override func setUpWithError() throws {
+        // Reads the language, which the competitions' names need before the app starts
+        setupSnapshot(XCUIApplication())
+        try super.setUpWithError()
+    }
+
+    override func setupApp(_ app: XCUIApplication) {
+        setupSnapshot(app)
+    }
+
+    /// Takes a picture of the app alone: a new simulator shows alerts and notifications of its own.
+    private func picture(_ name: String) {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let alert = springboard.alerts.firstMatch
+        if alert.exists {
+            alert.buttons.firstMatch.tap()
+            XCTAssertTrue(alert.waitForNonExistence(timeout: 10))
+        }
+        let notification = springboard.otherElements["NotificationShortLookView"].firstMatch
+        if notification.exists {
+            notification.swipeUp()
+            XCTAssertTrue(notification.waitForNonExistence(timeout: 10))
+        }
+        snapshot(name)
+    }
+
+    /// The greeting gets the name a little later than the rest of the home page.
+    private func waitForName() {
+        let greeting = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Jordan'")).firstMatch
+        XCTAssertTrue(greeting.waitForExistence(timeout: 10))
+    }
+
     /// 01 — Welcome / sign-in screen
     func test01_WelcomeScreen() {
         launchApp(loggedIn: false)
@@ -16,12 +50,12 @@ final class ScreenshotTests: FWFUITestBase {
         XCTAssertTrue(element("welcomeScreen").waitForExistence(timeout: 5))
         XCTAssertTrue(element("signInButton").waitForExistence(timeout: 3))
 
-        snapshot("01_WelcomeScreen")
+        picture("01_WelcomeScreen")
     }
 
     /// 02 — Home screen with an active competition and a full leaderboard
     func test02_HomeScreen() throws {
-        let competitionId = try createCompetitionForScreenshots(name: "Move More, Win More")
+        let competitionId = try createCompetitionForScreenshots(name: competitionName)
         try seedCompetitionWithUsers(competitionId: competitionId)
         try seedSelfActivityData(daysAgo: 5, caloriesBurned: 340, caloriesGoal: 400,
                                   exerciseTime: 27, exerciseTimeGoal: 30,
@@ -29,14 +63,15 @@ final class ScreenshotTests: FWFUITestBase {
 
         launchApp(loggedIn: true, isPro: true)
 
-        XCTAssertTrue(element("heroCompetitionCard", containing: "Move More, Win More").waitForExistence(timeout: 15))
+        XCTAssertTrue(element("heroCompetitionCard", containing: competitionName).waitForExistence(timeout: 15))
 
-        snapshot("02_HomeScreen")
+        waitForName()
+        picture("02_HomeScreen")
     }
 
     /// 03 — Competition detail view with a full leaderboard
     func test03_CompetitionDetail() throws {
-        let competitionId = try createCompetitionForScreenshots(name: "Move More, Win More")
+        let competitionId = try createCompetitionForScreenshots(name: competitionName)
         try seedCompetitionWithUsers(competitionId: competitionId)
         try seedSelfActivityData(daysAgo: 5, caloriesBurned: 340, caloriesGoal: 400,
                                   exerciseTime: 27, exerciseTimeGoal: 30,
@@ -44,14 +79,14 @@ final class ScreenshotTests: FWFUITestBase {
 
         launchApp(loggedIn: true, isPro: true)
 
-        openCompetition(named: "Move More, Win More")
+        openCompetition(named: competitionName)
 
-        snapshot("03_CompetitionDetail")
+        picture("03_CompetitionDetail")
     }
 
     /// 03b — User daily details view showing activity rings for each day of competition
     func test03b_UserDailyDetails() throws {
-        let competitionId = try createCompetitionForScreenshots(name: "Move More, Win More", daysInPast: 5)
+        let competitionId = try createCompetitionForScreenshots(name: competitionName, daysInPast: 5)
         // Give Alice Chen varied activity per day so the rings look different each day
         try seedCompetitionWithUsers(competitionId: competitionId, dailyDataOverrides: [
             "Alice Chen": [
@@ -75,46 +110,43 @@ final class ScreenshotTests: FWFUITestBase {
 
         launchApp(loggedIn: true)
 
-        openCompetition(named: "Move More, Win More")
+        openCompetition(named: competitionName)
 
         tap(element("standingsRow", containing: "Alice Chen"))
         XCTAssertTrue(element("dayRow").waitForExistence(timeout: 10))
 
-        snapshot("03b_UserDailyDetails")
+        picture("03b_UserDailyDetails")
     }
 
-    /// 04 — The form for a new competition, with a name filled in
+    /// 04 — The form for a new competition
     func test04_CreateCompetition() throws {
         launchApp(loggedIn: true, isPro: true)
 
+        // The iPad shows the home page around the form
+        waitForName()
         tap(element("createCompetitionButton"))
-        let nameField = element("competitionNameField")
-        XCTAssertTrue(nameField.waitForExistence(timeout: 5))
-        nameField.tap()
-        // Return closes the keyboard, so the rest of the form is in the picture
-        nameField.typeText("Move More, Win More\n")
-        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(element("competitionNameField").waitForExistence(timeout: 5))
 
-        snapshot("04_CreateCompetition")
+        picture("04_CreateCompetition")
     }
 
-    /// 05 — Pro upgrade sheet (user must NOT be Pro so the upgrade prompt appears)
-    func test05_ProUpgradeSheet() throws {
-        let competitionId = try createPublicCompetition(name: "Community Run")
+    /// 05 — A public competition. The page for getting Pro has a price, which Apple doesn't allow in screenshots.
+    func test05_PublicCompetition() throws {
+        let name = ScreenshotNames.publicCompetition(Snapshot.deviceLanguage)
+        let competitionId = try createPublicCompetition(name: name)
         try seedCompetitionWithUsers(competitionId: competitionId)
 
-        launchApp(loggedIn: true)
+        launchApp(loggedIn: true, isPro: true)
 
-        tap(element("publicCompetitionCard", containing: "Community Run"))
-        tap(element("publicCompetitionUpgradeButton"))
-        XCTAssertTrue(element("startProButton").waitForExistence(timeout: 10))
+        tap(element("publicCompetitionCard", containing: name))
+        XCTAssertTrue(element("standingsRow").waitForExistence(timeout: 10))
 
-        snapshot("05_ProUpgradeSheet")
+        picture("05_PublicCompetition")
     }
 
     /// 06 — Competition end view with confetti (1st place finish)
     func test06_CompetitionEndAlert() throws {
-        let competitionId = try createCompetitionForScreenshots(name: "Move More, Win More")
+        let competitionId = try createCompetitionForScreenshots(name: competitionName)
         let seededUserIds = try seedCompetitionWithUsers(competitionId: competitionId)
         try seedSelfActivityData(daysAgo: 5, caloriesBurned: 340, caloriesGoal: 400,
                                   exerciseTime: 27, exerciseTimeGoal: 30,
@@ -135,6 +167,6 @@ final class ScreenshotTests: FWFUITestBase {
         // Confetti is already in motion when the results appear
         XCTAssertTrue(element("competitionEndScreen").waitForExistence(timeout: 30))
 
-        snapshot("06_CompetitionEndAlert")
+        picture("06_CompetitionEndAlert")
     }
 }

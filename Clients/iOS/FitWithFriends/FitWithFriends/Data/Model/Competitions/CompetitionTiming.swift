@@ -42,44 +42,49 @@ struct CompetitionDays: Equatable {
 
     /// "7 days left", "1 day left" or "Last day"
     func leftText(now: Date = Date()) -> String {
-        switch left(now: now) {
-        case 0: return "Last day"
-        case 1: return "1 day left"
-        case let days: return "\(days) days left"
-        }
+        let days = left(now: now)
+        return days == 0 ? String(localized: "Last day", comment: "Today is the competition's last day") : String(localized: "\(days) days left")
     }
 
     /// "day 6 of 13"
-    func progressText(now: Date = Date()) -> String { "day \(number(now: now)) of \(count)" }
+    func progressText(now: Date = Date()) -> String {
+        String(localized: "day \(number(now: now)) of \(count)", comment: "How far along a competition is: 'day 6 of 13'")
+    }
 
-    /// "today", "tomorrow", "Friday" for the next six days, then "Jan 18"
+    /// "Starts today", "Starts tomorrow", "Starts Friday" for the next six days, then "Starts Jan 18"
     func startText(now: Date = Date()) -> String {
         switch untilStart(now: now) {
-        case 0: return "today"
-        case 1: return "tomorrow"
-        case 2...6: return firstDay.formatted(.dateTime.weekday(.wide))
-        default: return firstDay.formatted(.dateTime.month(.abbreviated).day())
+        case 0: return String(localized: "Starts today")
+        case 1: return String(localized: "Starts tomorrow")
+        default: return String(localized: "Starts \(startDayText(now: now))", comment: "A weekday or a date: 'Starts Friday', 'Starts Jan 18'")
         }
     }
 
-    /// "in 3 days", "tomorrow" or "today"
+    /// "Friday" for the next six days, then "Jan 18"
+    func startDayText(now: Date = Date()) -> String {
+        untilStart(now: now) < 7 ? firstDay.formatted(.dateTime.weekday(.wide)) : firstDay.fwfMonthDay
+    }
+
+    /// "Starts in 3 days", "Starts tomorrow" or "Starts today"
     func startsInText(now: Date = Date()) -> String {
-        switch untilStart(now: now) {
-        case 0: return "today"
-        case 1: return "tomorrow"
-        case let days: return "in \(days) days"
-        }
+        let days = untilStart(now: now)
+        return days < 2 ? startText(now: now) : String(localized: "Starts in \(days) days", comment: "Always 2 or more")
     }
 
-    var lengthText: String { count == 1 ? "1 day" : "\(count) days" }
+    /// "Ends Dec 22"
+    var endText: String { String(localized: "Ends \(lastDay.fwfMonthDay)", comment: "A date: 'Ends Dec 22'") }
+
+    var lengthText: String { Self.lengthText(count) }
+
+    /// "1 day", "7 days"
+    static func lengthText(_ count: Int) -> String { String(localized: "\(count) days", comment: "How long something lasts") }
 
     /// "Dec 18 to 20", or "Dec 28 to Jan 3" when the months differ
     var rangeText: String {
-        let start = firstDay.formatted(.dateTime.month(.abbreviated).day())
-        if firstDay == lastDay { return start }
-        let sameMonth = calendar.isDate(firstDay, equalTo: lastDay, toGranularity: .month)
-        let end = sameMonth ? lastDay.formatted(.dateTime.day()) : lastDay.formatted(.dateTime.month(.abbreviated).day())
-        return "\(start) to \(end)"
+        if firstDay == lastDay { return firstDay.fwfMonthDay }
+        let range = (firstDay ..< lastDay).formatted(.interval.month(.abbreviated).day())
+        // The system puts a dash in between
+        return AppLanguage.isEnglish ? range.replacing(/\s*–\s*/, with: " to ") : range
     }
 }
 

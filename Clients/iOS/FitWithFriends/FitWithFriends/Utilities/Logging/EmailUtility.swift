@@ -17,7 +17,7 @@ public class EmailUtility: NSObject, IEmailUtility, MFMailComposeViewControllerD
 
         let logs = Logger.getFileLogs()
         sendEmailWithTextAttachement(subject: "FitWithFriends log file",
-                                     body: "Log file is attached",
+                                     body: String(localized: "Log file is attached", comment: "The body of an email to the developer"),
                                      to: SecretConstants.supportEmail,
                                      attachmentText: logs,
                                      attachementFileName: "FitWithFriends_Logs.txt")

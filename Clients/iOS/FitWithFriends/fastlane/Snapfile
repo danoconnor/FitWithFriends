@@ -1,15 +1,12 @@
 scheme("FitWithFriends")
 
 # App Store required device sizes.
-# frameit 2.232.2 supports device dimensions up to iPhone 14 Pro Max (1290x2796)
-# and iPad Pro 11-inch (1668x2388). Both of the devices below share those exact
-# dimensions and run on iOS 26, matching the app's minimum deployment target.
 devices([
   "iPhone 16 Plus",        # 1290x2796 — satisfies 6.7" App Store category
-  "iPad Pro 13-inch (M5)"  # 2064x2752, cropped to 2048x2732 — satisfies 13" App Store category
+  "iPad Pro 13-inch (M5)"  # 2064x2752 — satisfies 13" App Store category
 ])
 
-languages(["en-US"])
+# The languages are in the Fastfile.
 
 output_directory("./screenshots")
 
@@ -20,6 +17,11 @@ clear_previous_screenshots(true)
 # Run one simulator at a time. Running both at once on GitHub's hosted Macs
 # made tests time out, and a retry keeps only the retried run's screenshots.
 concurrent_simulators(false)
+
+# The iPad shows the date in its status bar
+localize_simulator(true)
+override_status_bar(true)
+override_status_bar_arguments("--time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --operatorName '' --cellularBars 4 --batteryState discharging --batteryLevel 100")
 
 # Keep the simulator running between tests for faster iteration
 reinstall_app(false)

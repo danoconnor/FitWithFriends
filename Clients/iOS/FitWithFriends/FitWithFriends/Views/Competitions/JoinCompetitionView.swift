@@ -44,9 +44,9 @@ struct JoinCompetitionView: View {
         VStack(spacing: 0) {
             FriendFace(userId: viewModel.inviter.id, colorIndex: viewModel.colorIndexes[viewModel.inviter.id], initials: viewModel.inviter.initials, isYou: false, size: 68)
                 .padding(.bottom, 14)
-            (Text(description.adminName).fontWeight(.semibold).foregroundStyle(Color("Ink"))
-                + Text(" invited you to").foregroundStyle(Color("InkSoft")))
+            Text(AttributedString(localized: "**\(description.adminName)** invited you to", emphasis: Color("Ink"), isBold: true))
                 .fwfFont(.body)
+                .foregroundStyle(Color("InkSoft"))
             Text(description.competitionName)
                 .fwfFont(.display)
                 .foregroundStyle(Color("Ink"))
@@ -63,7 +63,7 @@ struct JoinCompetitionView: View {
     @ViewBuilder
     private func details(_ description: CompetitionDescription) -> some View {
         FWFGroup {
-            FWFRow("\(description.days.firstDay.fwfWeekdayMonthDay) to \(description.days.lastDay.fwfWeekdayMonthDay)",
+            FWFRow(String(localized: "\(description.days.firstDay.fwfWeekdayMonthDay) to \(description.days.lastDay.fwfWeekdayMonthDay)", comment: "Two dates: 'Fri, Dec 18 to Sun, Dec 20'"),
                    subtitle: viewModel.lengthText) { FWFIconTile(icon: "calendar") }
                 .accessibilityElement(children: .combine)
             if let rules = description.scoringRules {
@@ -138,15 +138,15 @@ struct JoinCompetitionView: View {
         } else if viewModel.hasEnded {
             FWFNotice(title: "This one is over", message: "Ask for a link to the next one, or start your own.", kind: .info)
         } else if let limit = viewModel.limit {
-            FWFNotice(title: limit.title, message: limit.message, kind: .info)
+            FWFNotice(title: .verbatim(limit.title), message: .verbatim(limit.message), kind: .info)
                 .accessibilityIdentifier("competitionLimitNotice")
         }
         if let errorMessage = viewModel.errorMessage {
-            FWFNotice(title: errorMessage)
+            FWFNotice(title: .verbatim(errorMessage))
         }
     }
 
-    private func mainButton(_ title: String, identifier: String) -> some View {
+    private func mainButton(_ title: LocalizedStringResource, identifier: String) -> some View {
         FWFButton(title, isBusy: viewModel.isWorking) { Task { await viewModel.performMainAction() } }
             .accessibilityIdentifier(identifier)
     }

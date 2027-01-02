@@ -10,11 +10,11 @@ import SwiftUI
 /// "My activity looks wrong"
 struct AboutHealthDataView: View {
     private struct Step {
-        let title: String
-        let text: String?
+        let title: LocalizedStringResource
+        let text: LocalizedStringResource?
     }
 
-    // Apple's own names for these screens. Health moved under Apps in iOS 18.
+    // Apple's own names for these screens, in each language. Health moved under Apps in iOS 18.
     private let missingSteps = [
         Step(title: "Open Settings, then Apps, then Health", text: "On this iPhone, not in this app."),
         Step(title: "Tap Data Access & Devices, then Fit with Friends", text: "If it isn't there, open this app once and tap Continue."),
@@ -73,7 +73,7 @@ private struct StepNumber: View {
     @ScaledMetric(relativeTo: .body) private var size: CGFloat = 30
 
     var body: some View {
-        Text("\(number)")
+        Text(verbatim: "\(number)")
             .font(.system(size: size * 0.5, weight: .bold, design: .rounded))
             .foregroundStyle(Color("Brand"))
             .frame(width: size, height: size)

@@ -127,7 +127,7 @@ final class PersonViewModelTests: XCTestCase {
         await viewModel.load()
         let withActivity = viewModel.days.first { $0.summary != nil }
         let without = viewModel.days.first { $0.summary == nil }
-        XCTAssertEqual(withActivity.flatMap(viewModel.detail), "420 cal · 38 min · 12 hr")
+        XCTAssertEqual(withActivity.flatMap(viewModel.detail), "420\u{00A0}cal · 38\u{00A0}min · 12\u{00A0}hr")
         XCTAssertEqual(without.flatMap(viewModel.detail), "No activity recorded")
     }
 }

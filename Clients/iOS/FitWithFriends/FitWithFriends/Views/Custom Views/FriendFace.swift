@@ -52,6 +52,8 @@ struct FriendFace: View {
             .font(.system(size: size * 0.37, weight: isYou ? .bold : .semibold))
             .foregroundStyle(isWhite ? FWFPalette.deepBlue : .white)
             .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            .padding(.horizontal, size * 0.08)
             .frame(width: size, height: size)
             .background(Circle().fill(fill))
             .overlay {

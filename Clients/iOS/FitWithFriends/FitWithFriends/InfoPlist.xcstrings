@@ -1,0 +1,148 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSHealthShareUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We use your health data to calculate activity points for your competitions. If you don't grant access then we won't be able to count your workout activity from this device."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wir berechnen aus deinen Gesundheitsdaten die Aktivitätspunkte für deine Wettbewerbe. Ohne Zugriff können wir deine Aktivität auf diesem Gerät nicht zählen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usamos tus datos de salud para calcular los puntos de actividad de tus competencias. Si no nos das acceso, no podremos contar tu actividad de este dispositivo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nous utilisons tes données de santé pour calculer les points d’activité de tes compétitions. Sans accès, nous ne pourrons pas compter ton activité sur cet appareil."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kami memakai data kesehatanmu untuk menghitung poin aktivitas dalam kompetisimu. Tanpa akses, kami tidak bisa menghitung aktivitasmu dari perangkat ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usiamo i tuoi dati sulla salute per calcolare i punti attività delle tue sfide. Senza accesso non possiamo contare la tua attività da questo dispositivo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ヘルスケアデータは、競争のアクティビティポイントの計算に使われます。アクセスを許可しないと、このデバイスのアクティビティを数えることができません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "건강 데이터는 겨루기의 활동 점수를 계산하는 데 사용돼요. 접근을 허용하지 않으면 이 기기의 활동을 점수에 포함할 수 없어요."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usamos seus dados de saúde para calcular os pontos de atividade das suas competições. Sem acesso, não conseguimos contar sua atividade deste dispositivo."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sağlık verilerini yarışmalarındaki aktivite puanlarını hesaplamak için kullanırız. Erişim vermezsen bu aygıttaki aktiviteni sayamayız."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "我們使用你的健康資料來計算競賽的活動分數。如果不允許取用，就無法計入這部裝置上的活動記錄。"
+          }
+        }
+      }
+    },
+    "NSHealthUpdateUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We use your health data to calculate activity points for your competitions. If you don't grant access then we won't be able to count your workout activity from this device."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wir berechnen aus deinen Gesundheitsdaten die Aktivitätspunkte für deine Wettbewerbe. Ohne Zugriff können wir deine Aktivität auf diesem Gerät nicht zählen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usamos tus datos de salud para calcular los puntos de actividad de tus competencias. Si no nos das acceso, no podremos contar tu actividad de este dispositivo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nous utilisons tes données de santé pour calculer les points d’activité de tes compétitions. Sans accès, nous ne pourrons pas compter ton activité sur cet appareil."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kami memakai data kesehatanmu untuk menghitung poin aktivitas dalam kompetisimu. Tanpa akses, kami tidak bisa menghitung aktivitasmu dari perangkat ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usiamo i tuoi dati sulla salute per calcolare i punti attività delle tue sfide. Senza accesso non possiamo contare la tua attività da questo dispositivo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ヘルスケアデータは、競争のアクティビティポイントの計算に使われます。アクセスを許可しないと、このデバイスのアクティビティを数えることができません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "건강 데이터는 겨루기의 활동 점수를 계산하는 데 사용돼요. 접근을 허용하지 않으면 이 기기의 활동을 점수에 포함할 수 없어요."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usamos seus dados de saúde para calcular os pontos de atividade das suas competições. Sem acesso, não conseguimos contar sua atividade deste dispositivo."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sağlık verilerini yarışmalarındaki aktivite puanlarını hesaplamak için kullanırız. Erişim vermezsen bu aygıttaki aktiviteni sayamayız."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "我們使用你的健康資料來計算競賽的活動分數。如果不允許取用，就無法計入這部裝置上的活動記錄。"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

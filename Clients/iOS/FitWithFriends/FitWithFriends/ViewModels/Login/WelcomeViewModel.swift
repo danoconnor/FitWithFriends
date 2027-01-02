@@ -34,7 +34,7 @@ public class WelcomeViewModel: NSObject, ObservableObject {
                     self?.setState(.needUserInfo)
                 case let .notLoggedIn(loginError):
                     let isFailure = loginError.map { !Self.isCancellation($0) } ?? false
-                    self?.setState(isFailure ? .failed(errorMessage: "Sign in didn't go through. Try again.") : .notStarted)
+                    self?.setState(isFailure ? .failed(errorMessage: String(localized: "Sign in didn't go through. Try again.")) : .notStarted)
                 }
             }
     }

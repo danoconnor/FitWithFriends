@@ -75,18 +75,29 @@ extension View {
 
 /// A headline whose second line is blue, like "Close rings. / Beat your friends."
 struct FWFHeadline: View {
-    let first: String
-    let second: String
+    let first: LocalizedStringResource
+    let second: LocalizedStringResource
     var style: FWFTextStyle = .display
     var alignment: TextAlignment = .leading
 
     var body: some View {
-        (Text(first + "\n").foregroundStyle(Color("Ink")) + Text(second).foregroundStyle(Color("Brand")))
+        (Text(first).foregroundStyle(Color("Ink")) + Text(verbatim: "\n") + Text(second).foregroundStyle(Color("Brand")))
             .fwfFont(style)
             .multilineTextAlignment(alignment)
             .fixedSize(horizontal: false, vertical: true)
-            .accessibilityLabel("\(first) \(second)")
+            .accessibilityLabel(Text(first) + Text(verbatim: " ") + Text(second))
             .accessibilityAddTraits(.isHeader)
+    }
+}
+
+extension AttributedString {
+    /// The app's own words with the ones between ** in another color: "Make this **actually** competitive."
+    init(localized resource: LocalizedStringResource, emphasis: Color, isBold: Bool = false) {
+        self.init(localized: resource)
+        for run in runs where run.inlinePresentationIntent?.contains(.stronglyEmphasized) == true {
+            self[run.range].foregroundColor = emphasis
+            if !isBold { self[run.range].inlinePresentationIntent = nil }
+        }
     }
 }
 
@@ -177,10 +188,10 @@ struct FWFGroup<Content: View>: View {
 }
 
 struct FWFSectionHeader<Trailing: View>: View {
-    let title: String
+    let title: LocalizedStringResource
     @ViewBuilder let trailing: Trailing
 
-    init(_ title: String, @ViewBuilder trailing: () -> Trailing = { EmptyView() }) {
+    init(_ title: LocalizedStringResource, @ViewBuilder trailing: () -> Trailing = { EmptyView() }) {
         self.title = title
         self.trailing = trailing()
     }
@@ -199,6 +210,7 @@ struct FWFSectionHeader<Trailing: View>: View {
 }
 
 /// A row in a card: something on the left, a title over a line of detail, something on the right.
+/// The text is often a name or a date, so the app's own words need `String(localized:)`.
 struct FWFRow<Leading: View, Trailing: View>: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -297,12 +309,13 @@ struct FWFMedal: View {
     private var diameter: CGFloat { size * min(scale, 2) }
 
     var body: some View {
-        Text(showsOrdinal ? Standings.ordinal(place) : "\(place)")
+        Text(verbatim: showsOrdinal ? Standings.ordinal(place) : "\(place)")
             .font(.system(size: diameter * (showsOrdinal ? 0.36 : 0.52), weight: .bold, design: .rounded))
             .monospacedDigit()
             .lineLimit(1)
             .minimumScaleFactor(0.6)
             .foregroundStyle(FWFPalette.medal(for: place) == nil ? Color("InkSoft") : FWFPalette.medalInk)
+            .padding(.horizontal, diameter * 0.08)
             .frame(width: diameter, height: diameter)
             .background(Circle().fill(FWFPalette.medal(for: place) ?? (showsOrdinal ? Color("SurfaceAlt") : .clear)))
             .accessibilityLabel(Standings.ordinal(place))
@@ -310,7 +323,7 @@ struct FWFMedal: View {
 }
 
 struct FWFProChip: View {
-    var text = "Pro"
+    var text: LocalizedStringResource = "Pro"
 
     var body: some View {
         Text(text)
@@ -327,8 +340,8 @@ struct FWFProChip: View {
 struct FWFNotice: View {
     enum Kind { case problem, pro, info }
 
-    let title: String
-    var message: String?
+    let title: LocalizedStringResource
+    var message: LocalizedStringResource?
     var kind: Kind = .problem
 
     private var color: Color {
@@ -527,13 +540,13 @@ struct FWFButtonStyle: ButtonStyle {
 
 /// A full-width button, which shows a spinner while it's busy.
 struct FWFButton: View {
-    let title: String
+    let title: LocalizedStringResource
     var icon: String?
     var kind: FWFButtonStyle.Kind = .filled
     var isBusy = false
     let action: () -> Void
 
-    init(_ title: String, icon: String? = nil, kind: FWFButtonStyle.Kind = .filled, isBusy: Bool = false, action: @escaping () -> Void) {
+    init(_ title: LocalizedStringResource, icon: String? = nil, kind: FWFButtonStyle.Kind = .filled, isBusy: Bool = false, action: @escaping () -> Void) {
         self.title = title
         self.icon = icon
         self.kind = kind
@@ -559,10 +572,10 @@ struct FWFButton: View {
 
 /// A small text button that still has a full-size touch area.
 struct FWFTextButton: View {
-    let title: String
+    let title: LocalizedStringResource
     let action: () -> Void
 
-    init(_ title: String, action: @escaping () -> Void) {
+    init(_ title: LocalizedStringResource, action: @escaping () -> Void) {
         self.title = title
         self.action = action
     }
@@ -597,16 +610,16 @@ enum FWFMetrics {
 /// A pushed page that scrolls, with buttons that stay at the bottom if it has any. With very large
 /// text they come after the rest instead, since they would cover most of the screen.
 struct FWFPage<Content: View, Footer: View>: View {
-    private let hasBarTitle: Bool
+    private let barTitle: LocalizedStringResource?
     private let content: Content
     private let footer: Footer
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.colorScheme) private var colorScheme
 
-    /// - Parameter hasBarTitle: The page has a title in its bar, which has to stay readable over what
-    ///   scrolls under it.
-    init(hasBarTitle: Bool = false, @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer = { EmptyView() }) {
-        self.hasBarTitle = hasBarTitle
+    /// - Parameter barTitle: A title in the page's bar, which stays readable over what scrolls under it.
+    init(barTitle: LocalizedStringResource? = nil, @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer = { EmptyView() }) {
+        self.barTitle = barTitle
         self.content = content()
         self.footer = footer()
     }
@@ -628,7 +641,10 @@ struct FWFPage<Content: View, Footer: View>: View {
         .fwfFooter { if pinsFooter { footer } }
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Color("Bg"), for: .navigationBar)
-        .toolbarBackground(hasBarTitle ? .visible : .hidden, for: .navigationBar)
+        .toolbarBackground(barTitle != nil ? .visible : .hidden, for: .navigationBar)
+        .navigationTitle(barTitle.map { Text($0) } ?? Text(verbatim: ""))
+        // Otherwise the title turns white while a dark card is under the bar, even though the bar is light
+        .toolbarColorScheme(barTitle != nil ? colorScheme : nil, for: .navigationBar)
         .modifier(SoftTopEdge())
     }
 }
@@ -646,7 +662,7 @@ private struct SoftTopEdge: ViewModifier {
 
 /// The name of a page under its bar, and a line about it.
 struct FWFPageTitle: View {
-    let title: String
+    let title: LocalizedStringResource
     var subtitle: String?
 
     var body: some View {
@@ -667,12 +683,12 @@ struct FWFPageTitle: View {
 
 /// A task that slides up: an X to close it, and its buttons at the bottom.
 struct FWFTaskSheet<Content: View, Footer: View>: View {
-    var title: String?
+    var title: LocalizedStringResource?
     let onClose: () -> Void
     @ViewBuilder let content: Content
     @ViewBuilder let footer: Footer
 
-    init(title: String? = nil,
+    init(title: LocalizedStringResource? = nil,
          onClose: @escaping () -> Void,
          @ViewBuilder content: () -> Content,
          @ViewBuilder footer: () -> Footer = { EmptyView() }) {
@@ -684,8 +700,7 @@ struct FWFTaskSheet<Content: View, Footer: View>: View {
 
     var body: some View {
         NavigationStack {
-            FWFPage(hasBarTitle: title != nil) { content } footer: { footer }
-                .navigationTitle(title ?? "")
+            FWFPage(barTitle: title) { content } footer: { footer }
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { FWFCloseButton(action: onClose) }
                 }

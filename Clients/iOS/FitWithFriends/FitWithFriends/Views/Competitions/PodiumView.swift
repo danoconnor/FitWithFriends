@@ -25,7 +25,7 @@ struct PodiumView: View {
     let entries: [CompetitionResult.PodiumEntry]
     var size: Size = .large
     /// What to write under a face.
-    var name: (CompetitionResult.PodiumEntry) -> String = { $0.racer.isYou ? "You" : $0.racer.shortName }
+    var name: (CompetitionResult.PodiumEntry) -> String = { $0.racer.shortListName }
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -63,7 +63,7 @@ struct PodiumView: View {
                 .padding(.top, 6)
                 .padding(.bottom, 8)
             VStack(spacing: 0) {
-                Text("\(entry.place)")
+                Text(verbatim: "\(entry.place)")
                     .font(.system(size: isFirst ? size.scoreSize * 2 : size.scoreSize * 1.33, weight: .bold, design: .rounded))
                 Text(entry.score)
                     .font(.system(size: size.scoreSize, weight: .semibold))

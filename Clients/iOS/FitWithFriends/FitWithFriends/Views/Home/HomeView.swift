@@ -312,8 +312,8 @@ struct HomeView: View {
 
     /// "Starts Fri, Dec 18 · 4 friends"
     static func upcomingDetail(_ competition: CompetitionOverview) -> String {
-        let count = competition.currentResults.count
-        return "Starts \(competition.days.firstDay.fwfWeekdayMonthDay) · \(count < 2 ? "only you so far" : "\(count) friends")"
+        let start = String(localized: "Starts \(competition.days.firstDay.fwfWeekdayMonthDay)", comment: "A weekday or a date: 'Starts Friday', 'Starts Jan 18'")
+        return "\(start) · \(competition.whoIsInText.inMidSentence)"
     }
 
     @ViewBuilder
@@ -340,7 +340,7 @@ struct HomeView: View {
                 .fwfFont(.title)
                 .accessibilityLabel("Who do you want to beat?")
             if !dynamicTypeSize.isAccessibilitySize {
-                RaceLineupView(people: [.init(id: userId, initials: viewModel.initials ?? "You", name: "You", isYou: true)])
+                RaceLineupView(people: [.init(id: userId, initials: viewModel.initials ?? Racer.you, name: Racer.you, isYou: true)])
             }
             Text("Pick a name and dates, then send friends the link. It takes about a minute.")
                 .fwfFont(.detail)
@@ -433,8 +433,8 @@ struct PublicCompetitionRow: View {
     let onJoin: () -> Void
 
     private var detail: String {
-        let people = competition.memberCount == 1 ? "1 person" : "\(competition.memberCount.formatted()) people"
-        return "\(people) · ends \(competition.days.lastDay.fwfMonthDay)"
+        let people = String(localized: "\(competition.memberCount) people", comment: "In a competition")
+        return "\(people) · \(competition.days.endText.inMidSentence)"
     }
 
     var body: some View {
@@ -694,8 +694,8 @@ struct FinishedCompetitionsView: View {
 
     private var summary: String {
         let wins = finished.filter { CompetitionResult(competition: $0, userId: viewModel.userId).won }.count
-        let count = finished.count == 1 ? "1 competition" : "\(finished.count) competitions"
-        return wins == 0 ? count : "\(count) · \(wins == 1 ? "1 win" : "\(wins) wins")"
+        let count = String(localized: "\(finished.count) competitions")
+        return wins == 0 ? count : "\(count) · \(String(localized: "\(wins) wins", comment: "How many competitions the user won"))"
     }
 
     var body: some View {

@@ -22,7 +22,7 @@ struct ScoringRulesSheet: View {
 
     var body: some View {
         FWFTaskSheet(title: "How scoring works", onClose: { dismiss() }) {
-            FWFHeadline(first: explanation.headline.first, second: explanation.headline.second, style: .title)
+            FWFHeadline(first: .verbatim(explanation.headline.first), second: .verbatim(explanation.headline.second), style: .title)
                 .accessibilityIdentifier("scoringRulesSheet")
             Text(explanation.detail)
                 .fwfFont(.detail)
@@ -72,7 +72,7 @@ struct ScoringExampleCard: View {
                             .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
                     }
                     (Text(line.label).fontWeight(.semibold).foregroundStyle(Color("Ink"))
-                        + Text(line.detail.map { " \($0)" } ?? "").foregroundStyle(Color("InkSoft")))
+                        + Text(verbatim: line.detail.map { " \($0)" } ?? "").foregroundStyle(Color("InkSoft")))
                         .fwfFont(.detail)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Text(line.value)

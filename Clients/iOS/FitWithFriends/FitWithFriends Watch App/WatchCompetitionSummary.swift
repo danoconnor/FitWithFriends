@@ -43,17 +43,17 @@ struct WatchCompetitionSummary {
     /// The biggest text: "3rd", "Starts Friday", "You won."
     var headline: String {
         switch stage {
-        case .upcoming: return "Starts \(competition.days.startText(now: now))"
+        case .upcoming: return competition.days.startText(now: now)
         case .soFar, .final: return result.headline
         case .active:
-            guard standings.hasScores else { return standings.count < 2 ? "Just you" : "All level" }
-            return standings.you.map { Standings.ordinal($0.place) } ?? "\(standings.count) in"
+            guard standings.hasScores else { return standings.notScoredText }
+            return standings.you.map { Standings.ordinal($0.place) } ?? standings.peopleInText
         }
     }
 
     /// "of 5", beside a place.
     var headlineDetail: String? {
-        stage == .active && standings.hasScores && standings.you != nil ? "of \(standings.count)" : nil
+        stage == .active && standings.hasScores && standings.you != nil ? standings.outOfText : nil
     }
 
     /// The user, the next person up and first place. Everyone else is a dot.
@@ -68,12 +68,14 @@ struct WatchCompetitionSummary {
         case .upcoming:
             let days = competition.days
             let untilStart = days.untilStart(now: now)
-            return [untilStart == 1 ? "1 day to go" : "\(untilStart) days to go",
-                    "\(days.rangeText) · \(standings.count < 2 ? "only you so far" : "\(standings.count) \(competition.isPublic ? "people" : "friends")")"]
+            return [String(localized: "\(untilStart) days to go", comment: "Until a competition starts"),
+                    "\(days.rangeText) · \(competition.whoIsInText.inMidSentence)"]
         case .active:
             return activeDetails
         case .soFar:
-            return [result.placeText.map { "\($0) so far" }, result.margin(), "Final in about a day"].compactMap { $0 }
+            return [result.placeText.map { String(localized: "\($0) so far", comment: "'4th of 5 so far'") },
+                    result.margin(),
+                    String(localized: "Final in about a day", comment: "When a competition's results are final")].compactMap { $0 }
         case .final:
             // The podium says who won, so this is only about the user
             return [result.won ? result.margin() : (standings.hasScores ? result.placeText : nil)].compactMap { $0 }
@@ -91,15 +93,17 @@ struct WatchCompetitionSummary {
     private var activeDetails: [String] {
         let left = competition.days.leftText(now: now)
         guard standings.hasScores else {
-            return [standings.count < 2 ? "Invite friends on your iPhone" : "Nobody has scored yet", left]
+            return [standings.count < 2
+                ? String(localized: "Invite friends on your iPhone")
+                : String(localized: "Nobody has scored yet"), left]
         }
         guard let you = standings.you else { return [left] }
 
-        let today = you.today.flatMap { ScoringValueFormatter.isZero($0, unit: unit) ? nil : "+\(ScoringValueFormatter.formatCompact($0, unit: unit)) today" }
+        let today = you.today.flatMap { ScoringValueFormatter.isZero($0, unit: unit) ? nil : ScoringValueFormatter.todayText($0, unit: unit, showsUnit: false) }
         let total = ScoringValueFormatter.format(you.score, unit: unit)
         let gap = standings.headlineGap.map { gap in
             // The line below says what's counted, and a number with its unit doesn't fit here
-            unit == .steps ? gap.title.replacingOccurrences(of: " steps ", with: " ") : gap.title
+            unit == .steps ? gap.titleWithoutUnit : gap.title
         }
         let time = [left, today].compactMap { $0 }.joined(separator: " · ")
 

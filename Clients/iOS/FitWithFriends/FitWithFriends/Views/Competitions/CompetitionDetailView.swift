@@ -89,7 +89,7 @@ struct CompetitionDetailView: View {
 
     @ViewBuilder
     private func content(_ competition: CompetitionOverview, result: CompetitionResult) -> some View {
-        FWFPageTitle(title: competition.competitionName, subtitle: subtitle(competition))
+        FWFPageTitle(title: .verbatim(competition.competitionName), subtitle: subtitle(competition))
             .accessibilityIdentifier("competitionDetailScreen")
 
         switch competition.bucket {
@@ -105,28 +105,32 @@ struct CompetitionDetailView: View {
         case .completed:
             CompetitionResultCard(result: result, isWide: isWide)
             stats(result)
-            standingsHeader(result.standingsTitle)
+            standingsHeader(.verbatim(result.standingsTitle))
             standings(result.standings, showsToday: false)
         }
     }
 
     /// "Activity rings · 5 friends · ends Tue, Dec 22"
     private func subtitle(_ competition: CompetitionOverview) -> String {
-        let count = competition.currentResults.count
-        let people = count < 2 ? "only you so far" : "\(count.formatted()) \(competition.isPublic ? "people" : "friends")"
         let lastDay = competition.days.lastDay
         let ending: String?
         switch competition.bucket {
         case .upcoming: ending = nil
-        case .active: ending = "ends \(Calendar.current.isDateInToday(lastDay) ? "today" : lastDay.fwfWeekdayMonthDay)"
+        case .active:
+            ending = Calendar.current.isDateInToday(lastDay)
+                ? String(localized: "Ends today")
+                : String(localized: "Ends \(lastDay.fwfWeekdayMonthDay)", comment: "A date: 'Ends Dec 22'")
         case .completed:
-            let day = lastDay.fwfRelativeDay
-            ending = "ended \(day == "Yesterday" || day == "Today" ? day.lowercased() : day)"
+            ending = Calendar.current.isDateInYesterday(lastDay)
+                ? String(localized: "Ended yesterday")
+                : String(localized: "Ended \(lastDay.fwfWeekdayMonthDay)", comment: "A date: 'Ended Dec 20'")
         }
-        return [competition.scoringRules.shortName, people, ending].compactMap { $0 }.joined(separator: " · ")
+        return [competition.scoringRules.shortName, competition.whoIsInText.inMidSentence, ending?.inMidSentence]
+            .compactMap { $0 }
+            .joined(separator: " · ")
     }
 
-    private func standingsHeader(_ title: String) -> some View {
+    private func standingsHeader(_ title: LocalizedStringResource) -> some View {
         FWFSectionHeader(title) {
             FWFTextButton("How scoring works") { showsScoring = true }
                 .accessibilityIdentifier("scoringRulesButton")
@@ -148,7 +152,7 @@ struct CompetitionDetailView: View {
                     FriendFace(racer, size: 36)
                 } trailing: {
                     if racer.isYou, competition.isUserAdmin {
-                        Text("Started it")
+                        Text("Started it", comment: "Beside the person who started the competition")
                             .fwfFont(.detail)
                             .foregroundStyle(Color("InkSoft"))
                     }
@@ -189,7 +193,7 @@ struct CompetitionDetailView: View {
             EmptyView()
         case .completed:
             FWFAdaptiveStack(spacing: 10) {
-                FWFButton(result.rematchTitle, action: onRematch)
+                FWFButton(.verbatim(result.rematchTitle), action: onRematch)
                     .accessibilityIdentifier("competitionDetailRematchButton")
                 FWFButton("Share", icon: "square.and.arrow.up", kind: .tinted, action: share)
                     .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: false)
@@ -235,20 +239,22 @@ struct CompetitionDetailView: View {
     // MARK: - Leaving
 
     private func confirmationTitle(_ competition: CompetitionOverview) -> String {
-        "\(competition.isUserAdmin ? "Delete" : "Leave") \(competition.competitionName)?"
+        competition.isUserAdmin
+            ? String(localized: "Delete \(competition.competitionName)?")
+            : String(localized: "Leave \(competition.competitionName)?")
     }
 
     private func confirmationMessage(_ competition: CompetitionOverview) -> String {
         guard competition.isUserAdmin else {
             return competition.isPublic
-                ? "You drop out of the standings. You can join again while it's open."
-                : "You drop out of the standings. The invite link still works if you change your mind."
+                ? String(localized: "You drop out of the standings. You can join again while it's open.")
+                : String(localized: "You drop out of the standings. The invite link still works if you change your mind.")
         }
         let count = competition.currentResults.count
         switch count {
-        case ...1: return "You can't undo this."
-        case 2: return "It goes for both of you, scores included. You can't undo this."
-        default: return "It goes for all \(count) of you, scores included. You can't undo this."
+        case ...1: return String(localized: "You can't undo this.")
+        case 2: return String(localized: "It goes for both of you, scores included. You can't undo this.", comment: "Deleting a competition")
+        default: return String(localized: "It goes for all \(count) of you, scores included. You can't undo this.", comment: "Deleting a competition. Always 3 or more people.")
         }
     }
 }

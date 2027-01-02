@@ -215,7 +215,7 @@ struct RaceLineupView: View {
             FriendFace(userId: person.id, colorIndex: person.colorIndex, initials: person.initials, isYou: person.isYou,
                        size: person.isYou ? style.youSize : style.faceSize, backdrop: style.backdrop)
         } else if hiddenCount > 0, index == shown.count {
-            Text("+\(hiddenCount)")
+            Text(verbatim: "+\(hiddenCount)")
                 .font(.system(size: style.faceSize * 0.37, weight: .bold, design: .rounded))
                 .foregroundStyle(FWFPalette.deepBlue)
                 .frame(width: style.faceSize, height: style.faceSize)
@@ -226,9 +226,9 @@ struct RaceLineupView: View {
     }
 
     private var spokenDescription: String {
-        guard people.count > 1 else { return "Only you so far. There's room for friends." }
-        let names = shown.map(\.name) + (hiddenCount > 0 ? ["\(hiddenCount) more"] : [])
-        return "Everyone starts level: \(names.formatted(.list(type: .and)))."
+        guard people.count > 1 else { return String(localized: "Only you so far. There's room for friends.", comment: "Read aloud") }
+        let names = shown.map(\.name) + (hiddenCount > 0 ? [String(localized: "\(hiddenCount) more", comment: "At the end of a list: 'Running, Cycling and 2 more'")] : [])
+        return String(localized: "Everyone starts level: \(names.formatted(.list(type: .and))).", comment: "A list of names. Read aloud.")
     }
 }
 
@@ -236,7 +236,7 @@ extension RaceLineupView {
     init(standings: Standings, places: Int = 5, style: RaceLineStyle = .hero) {
         let you = standings.racers.filter(\.isYou)
         let others = standings.racers.filter { !$0.isYou }
-        self.init(people: (you + others).map { Person(id: $0.userId, initials: $0.initials, name: $0.isYou ? "You" : $0.shortName, isYou: $0.isYou, colorIndex: $0.colorIndex) },
+        self.init(people: (you + others).map { Person(id: $0.userId, initials: $0.initials, name: $0.shortListName, isYou: $0.isYou, colorIndex: $0.colorIndex) },
                   places: places,
                   style: style)
     }

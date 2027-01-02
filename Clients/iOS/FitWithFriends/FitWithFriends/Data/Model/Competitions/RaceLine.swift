@@ -52,7 +52,7 @@ struct RaceLine: Equatable {
             let isFace = faceIds.contains(racer.userId)
             return Marker(id: racer.userId,
                           initials: racer.initials,
-                          name: racer.isYou ? "You" : racer.shortName,
+                          name: racer.shortListName,
                           gap: isFace && standings.hasScores ? standings.gap(to: racer)?.signedAmount : nil,
                           // Before anybody scores, everyone is at the start. Later, level scores share first place.
                           fraction: spread > 0 ? (racer.score - lowest) / spread : (standings.hasScores ? 1 : 0),
@@ -85,17 +85,20 @@ struct RaceLine: Equatable {
     private static func spokenDescription(standings: Standings, faceIds: Set<String>) -> String {
         guard let you = standings.you else {
             let names = standings.racers.filter { faceIds.contains($0.userId) }.map(\.shortName)
-            return "\(standings.count) people. In front: \(names.formatted(.list(type: .and)))."
+            return String(localized: "\(standings.count) people. In front: \(names.formatted(.list(type: .and))).", comment: "The second value is a list of names. Read aloud.")
         }
         guard standings.hasScores else {
-            return "\(standings.count) people, all level. Nobody has scored yet."
+            return String(localized: "\(standings.count) people, all level. Nobody has scored yet.", comment: "Read aloud")
         }
 
-        let place = "You're \(you.isTied ? "tied for " : "")\(Standings.ordinal(you.place)) of \(standings.count)"
+        let ordinal = Standings.ordinal(you.place)
+        let place = you.isTied
+            ? String(localized: "You're tied for \(ordinal) of \(standings.count)", comment: "'You're tied for 3rd of 5'. Read aloud.")
+            : String(localized: "You're \(ordinal) of \(standings.count)", comment: "'You're 3rd of 5'. Read aloud.")
         let gaps = standings.racers
             .filter { faceIds.contains($0.userId) }
             .compactMap { standings.gap(to: $0)?.title }
-            .map { $0.prefix(1).lowercased() + $0.dropFirst() }
+            .map(\.inMidSentence)
         return gaps.isEmpty ? "\(place)." : "\(place), \(gaps.formatted(.list(type: .and)))."
     }
 }

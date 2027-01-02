@@ -106,7 +106,7 @@ struct CompetitionEndView: View {
             .accessibilityIdentifier("competitionEndDismiss")
     }
 
-    private func circleButton(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
+    private func circleButton(_ icon: String, label: LocalizedStringResource, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: 17, weight: .semibold))
@@ -114,7 +114,7 @@ struct CompetitionEndView: View {
                 .background(Circle().fill(.white.opacity(0.2)))
         }
         .buttonStyle(FWFPressableStyle())
-        .accessibilityLabel(label)
+        .accessibilityLabel(Text(label))
     }
 
     /// Pulling the page down shows more blue above it, and scrolling up more of the page's color below.
@@ -133,7 +133,7 @@ struct CompetitionEndView: View {
             ScrollView {
                 VStack(spacing: 0) {
                     top {
-                        Text("\(hasLargeText ? viewModel.shortRecapHeadline : viewModel.recapHeadline)\n\(viewModel.recapAccent)")
+                        Text(verbatim: "\(hasLargeText ? viewModel.shortRecapHeadline : viewModel.recapHeadline)\n\(viewModel.recapAccent)")
                             .fwfFont(.title)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)

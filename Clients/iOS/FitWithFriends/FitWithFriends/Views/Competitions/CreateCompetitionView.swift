@@ -63,7 +63,7 @@ private struct CreateCompetitionForm: View {
             if let openDate { calendarCard(openDate) }
             FWFSegments(options: CreateCompetitionViewModel.lengths,
                         selection: viewModel.selectedLength,
-                        title: { "\($0) days" }) { length in
+                        title: CompetitionDays.lengthText) { length in
                 isNaming = false
                 withAnimation(animation) { openDate = nil }
                 viewModel.setLength(length)
@@ -121,15 +121,17 @@ private struct CreateCompetitionForm: View {
         .fwfBlueCard()
     }
 
-    private func dateTile(_ title: String, date: Date, field: DateField) -> some View {
+    private func dateTile(_ title: LocalizedStringResource, date: Date, field: DateField) -> some View {
         Button {
             isNaming = false
             withAnimation(animation) { openDate = openDate == field ? nil : field }
         } label: {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).fwfFont(.caption)
-                Text(date.fwfWeekdayMonthDay)
+                Text(date.fwfWeekdayMonthDay.startingWithCapital)
                     .fwfFont(.body, weight: .semibold)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     .contentTransition(.numericText())
             }
             .padding(.horizontal, 14)
@@ -175,13 +177,13 @@ private struct CreateCompetitionForm: View {
                 if viewModel.ruleKind == .rings { ringChips.optionPadding() }
             }
             VStack(alignment: .leading, spacing: 0) {
-                kindRow(.daily, title: "Steps or distance", subtitle: "Your daily total", needsPro: true)
+                kindRow(.daily, title: "Steps or distance", subtitle: String(localized: "Your daily total", comment: "Under 'Steps or distance'"), needsPro: true)
                     .accessibilityIdentifier("scoringMode_Daily")
                 if viewModel.ruleKind == .daily {
                     VStack(alignment: .leading, spacing: 12) {
                         FWFSegments(options: [DailyMetric.steps, .walkingRunningDistance],
                                     selection: viewModel.dailyMetric,
-                                    title: { $0 == .steps ? "Steps" : "Distance" }) { viewModel.dailyMetric = $0 }
+                                    title: { $0 == .steps ? String(localized: "Steps") : String(localized: "Distance") }) { viewModel.dailyMetric = $0 }
                         Text(ScoringRules.daily(metric: viewModel.dailyMetric).summary)
                             .fwfFont(.detail)
                             .foregroundStyle(Color("InkSoft"))
@@ -193,7 +195,9 @@ private struct CreateCompetitionForm: View {
             VStack(alignment: .leading, spacing: 0) {
                 kindRow(.workouts,
                         title: "Workouts",
-                        subtitle: viewModel.ruleKind == .workouts ? "Only recorded workouts count" : "Minutes, calories or distance",
+                        subtitle: viewModel.ruleKind == .workouts
+                            ? String(localized: "Only recorded workouts count")
+                            : String(localized: "Minutes, calories or distance", comment: "What a competition can count in workouts"),
                         needsPro: true)
                     .accessibilityIdentifier("scoringMode_Workouts")
                 if viewModel.ruleKind == .workouts { workoutOptions.optionPadding() }
@@ -201,7 +205,7 @@ private struct CreateCompetitionForm: View {
         }
     }
 
-    private func kindRow(_ kind: ScoringRules.Kind, title: String, subtitle: String, needsPro: Bool = false) -> some View {
+    private func kindRow(_ kind: ScoringRules.Kind, title: LocalizedStringResource, subtitle: String, needsPro: Bool = false) -> some View {
         let isSelected = viewModel.ruleKind == kind
         return Button {
             isNaming = false
@@ -253,9 +257,9 @@ private struct CreateCompetitionForm: View {
                         selection: viewModel.workoutMetric,
                         title: { metric in
                             switch metric {
-                            case .duration: return "Minutes"
-                            case .calories: return "Calories"
-                            case .distance: return "Distance"
+                            case .duration: return String(localized: "Minutes")
+                            case .calories: return String(localized: "Calories")
+                            case .distance: return String(localized: "Distance")
                             }
                         }) { viewModel.workoutMetric = $0 }
             Button { showsWorkoutTypes = true } label: {
@@ -280,7 +284,7 @@ private struct CreateCompetitionForm: View {
 
     private var extraRulesRow: some View {
         Button { showsExtraRules = true } label: {
-            FWFRow("Extra rules", subtitle: viewModel.extraRulesText, showsChevron: true) {
+            FWFRow(String(localized: "Extra rules"), subtitle: viewModel.extraRulesText, showsChevron: true) {
                 EmptyView()
             } trailing: {
                 if !viewModel.isUserPro { FWFProChip() }
@@ -296,11 +300,11 @@ private struct CreateCompetitionForm: View {
     @ViewBuilder
     private var footer: some View {
         if let limit = viewModel.limit {
-            FWFNotice(title: limit.title, message: limit.message, kind: .info)
+            FWFNotice(title: .verbatim(limit.title), message: .verbatim(limit.message), kind: .info)
                 .accessibilityIdentifier("competitionLimitNotice")
         }
         if let errorMessage = viewModel.errorMessage {
-            FWFNotice(title: errorMessage)
+            FWFNotice(title: .verbatim(errorMessage))
                 .accessibilityIdentifier("createCompetitionError")
         }
         FWFButton(mainTitle, isBusy: viewModel.isWorking) {
@@ -317,7 +321,7 @@ private struct CreateCompetitionForm: View {
         }
     }
 
-    private var mainTitle: String {
+    private var mainTitle: LocalizedStringResource {
         switch viewModel.mainAction {
         case .create, .unavailable: return "Create and invite friends"
         case .startProAndCreate: return "Start Pro and create"

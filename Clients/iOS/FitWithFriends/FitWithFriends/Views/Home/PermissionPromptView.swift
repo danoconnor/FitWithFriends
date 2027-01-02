@@ -76,8 +76,8 @@ struct PermissionPromptView: View {
         }
     }
 
-    private func row(_ title: String, detail: String, icon: String) -> some View {
-        FWFRow(title, subtitle: detail) { FWFIconTile(icon: icon) }
+    private func row(_ title: LocalizedStringResource, detail: LocalizedStringResource, icon: String) -> some View {
+        FWFRow(String(localized: title), subtitle: String(localized: detail)) { FWFIconTile(icon: icon) }
             .accessibilityElement(children: .combine)
     }
 }

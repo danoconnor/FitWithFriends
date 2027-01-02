@@ -21,8 +21,8 @@ struct SettingsView: View {
     @Environment(\.openURL) private var openURL
 
     private struct Message {
-        let title: String
-        let text: String
+        let title: LocalizedStringResource
+        let text: LocalizedStringResource
     }
 
     private var isUserPro: Bool { homepageViewModel.isUserPro }
@@ -86,10 +86,10 @@ struct SettingsView: View {
         } message: {
             Text(homepageViewModel.accountDeletionWarning)
         }
-        .alert(message?.title ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+        .alert(message.map { Text($0.title) } ?? Text(verbatim: ""), isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("OK") {}
         } message: {
-            Text(message?.text ?? "")
+            if let message { Text(message.text) }
         }
     }
 
@@ -101,7 +101,7 @@ struct SettingsView: View {
                 FWFIconTile(icon: "person.fill", size: 56, isCircle: true)
             }
             VStack(alignment: .leading, spacing: 1) {
-                Text(homepageViewModel.displayName ?? "Your account")
+                Text(homepageViewModel.displayName ?? String(localized: "Your account"))
                     .fwfFont(.heading)
                     .foregroundStyle(Color("Ink"))
                 Text("Signed in with Apple")
@@ -112,7 +112,7 @@ struct SettingsView: View {
             if isUserPro {
                 FWFProChip()
             } else {
-                Text("Free")
+                Text("Free", comment: "The user doesn't have Pro")
                     .fwfFont(.caption, weight: .semibold)
                     .foregroundStyle(Color("InkSoft"))
                     .padding(.horizontal, 10)
@@ -142,14 +142,14 @@ struct SettingsView: View {
         .fwfBlueCard()
     }
 
-    private func row(_ title: String,
-                     subtitle: String? = nil,
+    private func row(_ title: LocalizedStringResource,
+                     subtitle: LocalizedStringResource? = nil,
                      icon: String,
                      showsChevron: Bool = true,
                      isBusy: Bool = false,
                      action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            FWFRow(title, subtitle: subtitle, showsChevron: showsChevron) {
+            FWFRow(String(localized: title), subtitle: subtitle.map { String(localized: $0) }, showsChevron: showsChevron) {
                 FWFIconTile(icon: icon, size: 36)
             } trailing: {
                 if isBusy { ProgressView() }

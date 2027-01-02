@@ -15,7 +15,7 @@ struct UpdateRequiredView: View {
             VStack(spacing: 16) {
                 AppMark(size: 84)
                     .padding(.bottom, 20)
-                (Text("Time to ") + Text("update.").foregroundStyle(Color("Brand")))
+                Text(AttributedString(localized: "Time to **update.**", emphasis: Color("Brand")))
                     .fwfFont(.display)
                     .foregroundStyle(Color("Ink"))
                     .accessibilityAddTraits(.isHeader)

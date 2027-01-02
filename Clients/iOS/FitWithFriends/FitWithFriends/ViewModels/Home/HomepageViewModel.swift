@@ -188,9 +188,9 @@ public class HomepageViewModel: ObservableObject {
     var accountDeletionWarning: String {
         let ownCompetitions = (currentCompetitions ?? []).filter(\.isUserAdmin).count
         switch ownCompetitions {
-        case 0: return "This deletes your account and your scores. You can't undo it."
-        case 1: return "This deletes your account, your scores and the competition you created, for everyone in it. You can't undo it."
-        default: return "This deletes your account, your scores and the \(ownCompetitions) competitions you created, for everyone in them. You can't undo it."
+        case 0: return String(localized: "This deletes your account and your scores. You can't undo it.")
+        case 1: return String(localized: "This deletes your account, your scores and the competition you created, for everyone in it. You can't undo it.")
+        default: return String(localized: "This deletes your account, your scores and the \(ownCompetitions) competitions you created, for everyone in them. You can't undo it.", comment: "Always 2 or more")
         }
     }
 
@@ -246,7 +246,7 @@ public class HomepageViewModel: ObservableObject {
     /// isn't known yet (first launch, no competitions joined).
     var greetingTitle: String {
         if let firstName, !firstName.isEmpty {
-            return "\(salutation), \(firstName)"
+            return String(localized: "\(salutation), \(firstName)", comment: "A greeting and a first name: 'Good morning, Jordan'")
         }
         return salutation
     }
@@ -256,9 +256,7 @@ public class HomepageViewModel: ObservableObject {
 
     /// e.g. "Wednesday, Apr 15"
     var greetingSubtitle: String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "EEEE, MMM d"
-        return formatter.string(from: Date())
+        Date().formatted(.dateTime.weekday(.wide).month(.abbreviated).day()).startingWithCapital
     }
 
     /// Sentence headline for the rings card, in two lines.
@@ -270,19 +268,23 @@ public class HomepageViewModel: ObservableObject {
 
     var todayRingsHeadline: TodayRingsHeadline {
         guard let summary = todayActivitySummary else {
-            return TodayRingsHeadline(prefix: "Let's start moving", accent: "", isCelebration: false)
+            return TodayRingsHeadline(prefix: String(localized: "Let's start moving", comment: "Above today's Activity rings"), accent: "", isCelebration: false)
         }
 
         let closed = Self.ringsClosed(summary)
         switch closed {
         case 3:
-            return TodayRingsHeadline(prefix: "All three rings closed.", accent: "Nice.", isCelebration: true)
+            return TodayRingsHeadline(prefix: String(localized: "All three rings closed.", comment: "First line of a headline"),
+                                      accent: String(localized: "Nice.", comment: "Second line, after 'All three rings closed.'"), isCelebration: true)
         case 2:
-            return TodayRingsHeadline(prefix: "2 rings closed,", accent: "one to go.", isCelebration: true)
+            return TodayRingsHeadline(prefix: String(localized: "2 rings closed,", comment: "First line of a headline"),
+                                      accent: String(localized: "one to go.", comment: "Second line, after '2 rings closed,'"), isCelebration: true)
         case 1:
-            return TodayRingsHeadline(prefix: "1 ring closed,", accent: "keep pushing.", isCelebration: false)
+            return TodayRingsHeadline(prefix: String(localized: "1 ring closed,", comment: "First line of a headline"),
+                                      accent: String(localized: "keep pushing.", comment: "Second line, after '1 ring closed,'"), isCelebration: false)
         default:
-            return TodayRingsHeadline(prefix: "No rings closed yet.", accent: "Today's still young.", isCelebration: false)
+            return TodayRingsHeadline(prefix: String(localized: "No rings closed yet.", comment: "First line of a headline"),
+                                      accent: String(localized: "Today's still young.", comment: "Second line, after 'No rings closed yet.'"), isCelebration: false)
         }
     }
 
@@ -301,23 +303,23 @@ public class HomepageViewModel: ObservableObject {
         var items: [ActivityStripItem] = [
             ActivityStripItem(
                 id: "move",
-                label: "Move",
+                label: ScoringRing.calories.displayName,
                 value: summary.activeCaloriesBurned.formatted(),
-                goalDescription: "of \(summary.activeCaloriesGoal.formatted()) cal",
+                goalDescription: Self.goalText(.calories, summary.activeCaloriesGoal),
                 color: FWFPalette.moveRing
             ),
             ActivityStripItem(
                 id: "exercise",
-                label: "Exercise",
-                value: "\(summary.exerciseTime)",
-                goalDescription: "of \(summary.exerciseTimeGoal) min",
+                label: ScoringRing.exercise.displayName,
+                value: summary.exerciseTime.formatted(),
+                goalDescription: Self.goalText(.exercise, summary.exerciseTimeGoal),
                 color: FWFPalette.exerciseRing
             ),
             ActivityStripItem(
                 id: "stand",
-                label: "Stand",
-                value: "\(summary.standTime)",
-                goalDescription: "of \(summary.standTimeGoal) hr",
+                label: ScoringRing.stand.displayName,
+                value: summary.standTime.formatted(),
+                goalDescription: Self.goalText(.stand, summary.standTimeGoal),
                 color: FWFPalette.standRing
             ),
         ]
@@ -325,14 +327,18 @@ public class HomepageViewModel: ObservableObject {
         if let steps = summary.stepCount, steps > 0 {
             items.append(ActivityStripItem(
                 id: "steps",
-                label: "Steps",
+                label: String(localized: "Steps"),
                 value: steps.formatted(),
-                goalDescription: "today",
+                goalDescription: String(localized: "today", comment: "Under today's number of steps"),
                 color: Color("InkMute")
             ))
         }
 
         return items
+    }
+
+    private static func goalText(_ ring: ScoringRing, _ goal: some BinaryInteger) -> String {
+        String(localized: "of \(ring.text(for: goal))", comment: "A goal, under an amount: 'of 500 cal'")
     }
 
     /// The rings in words, for VoiceOver: "Move 420 of 500 cal, Exercise 35 of 30 min, Stand 9 of 12 hr"
@@ -347,11 +353,11 @@ public class HomepageViewModel: ObservableObject {
     private static func salutation(for date: Date) -> String {
         let hour = Calendar.current.component(.hour, from: date)
         switch hour {
-        case 0..<5: return "Still up"
-        case 5..<12: return "Good morning"
-        case 12..<17: return "Good afternoon"
-        case 17..<22: return "Good evening"
-        default: return "Good evening"
+        case 0..<5: return String(localized: "Still up", comment: "A greeting after midnight: 'Still up, Jordan'")
+        case 5..<12: return String(localized: "Good morning")
+        case 12..<17: return String(localized: "Good afternoon")
+        case 17..<22: return String(localized: "Good evening")
+        default: return String(localized: "Good evening")
         }
     }
 
