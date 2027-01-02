@@ -10,7 +10,9 @@
 import XCTest
 
 class WatchUITestBase: XCTestCase {
-    private static let backendBaseURL = "http://localhost:3000"
+    /// Another address can be passed to xcodebuild as TEST_RUNNER_FWF_UI_TEST_BACKEND_URL, for when
+    /// something else is using port 3000.
+    private static let backendBaseURL = ProcessInfo.processInfo.environment["FWF_UI_TEST_BACKEND_URL"] ?? "http://localhost:3000"
 
     /// Base64-encoded "clientId:clientSecret" for the test OAuth client
     private static let basicAuthHeader = "Basic NkE3NzNDMzItNUVCMy00MUM5LTgwMzYtQjk5MUI1MUYxNEY3OjExMjc5RUQ0LTI2ODctNDA4RC05QUU3LTIyQUIzQ0E0MTIxOQ=="
@@ -48,9 +50,11 @@ class WatchUITestBase: XCTestCase {
     ///   - loggedIn: If true, inject access token so the app starts in logged-in state.
     ///   - offlineAtLaunch: If true, the app's requests fail as if there's no connection until
     ///     the test calls `restoreConnection()`.
-    func launchApp(loggedIn: Bool = true, offlineAtLaunch: Bool = false) {
+    ///   - extraEnvironment: Other settings for the app, such as `FWF_UI_TEST_KEEP_SAVED_SCORES`.
+    func launchApp(loggedIn: Bool = true, offlineAtLaunch: Bool = false, extraEnvironment: [String: String] = [:]) {
         app = XCUIApplication()
         app.launchEnvironment["FWF_UI_TESTING"] = "1"
+        app.launchEnvironment["FWF_UI_TEST_BACKEND_URL"] = Self.backendBaseURL
 
         if offlineAtLaunch {
             app.launchEnvironment["FWF_UI_TEST_OFFLINE_AT_LAUNCH"] = "1"
@@ -63,6 +67,7 @@ class WatchUITestBase: XCTestCase {
             app.launchEnvironment["FWF_UI_TEST_USER_ID"] = userId
         }
 
+        app.launchEnvironment.merge(extraEnvironment) { _, new in new }
         app.launch()
     }
 
@@ -172,7 +177,7 @@ class WatchUITestBase: XCTestCase {
              "standTime": 8,        "standTimeGoal": 12],
         ]
 
-        let url = URL(string: "http://localhost:3000/testHelpers/seedCompetitionUsers")!
+        let url = URL(string: "\(Self.backendBaseURL)/testHelpers/seedCompetitionUsers")!
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -207,6 +212,7 @@ class WatchUITestBase: XCTestCase {
                               standTime: Int, standTimeGoal: Int) throws {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withFullDate]
+        formatter.timeZone = .current
 
         var summaries: [[String: Any]] = []
         for i in stride(from: daysAgo, through: 0, by: -1) {
@@ -228,12 +234,21 @@ class WatchUITestBase: XCTestCase {
 
     // MARK: - Private
 
+    /// The calendar day here, in the middle of that day in UTC. The server keeps the UTC day, which
+    /// is already tomorrow in the evening in America.
+    private func serverDay(_ date: Date) -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withFullDate]
+        formatter.timeZone = .current
+        return formatter.string(from: date) + "T12:00:00Z"
+    }
+
     @discardableResult
     private func createCompetition(name: String, startDate: Date) throws -> String {
         let body: [String: Any] = [
             "displayName": name,
-            "startDate": ISO8601DateFormatter().string(from: startDate),
-            "endDate": ISO8601DateFormatter().string(from: Date(timeIntervalSinceNow: 7 * 24 * 60 * 60)),
+            "startDate": serverDay(startDate),
+            "endDate": serverDay(Date(timeIntervalSinceNow: 7 * 24 * 60 * 60)),
             "ianaTimezone": TimeZone.current.identifier
         ]
 

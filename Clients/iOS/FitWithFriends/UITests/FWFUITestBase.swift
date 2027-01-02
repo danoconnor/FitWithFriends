@@ -8,7 +8,9 @@
 import XCTest
 
 class FWFUITestBase: XCTestCase {
-    private static let backendBaseURL = "http://localhost:3000"
+    /// Another address can be passed to xcodebuild as TEST_RUNNER_FWF_UI_TEST_BACKEND_URL, for when
+    /// something else is using port 3000.
+    static let backendBaseURL = ProcessInfo.processInfo.environment["FWF_UI_TEST_BACKEND_URL"] ?? "http://localhost:3000"
 
     /// Base64-encoded "clientId:clientSecret" for the test OAuth client
     private static let basicAuthHeader = "Basic NkE3NzNDMzItNUVCMy00MUM5LTgwMzYtQjk5MUI1MUYxNEY3OjExMjc5RUQ0LTI2ODctNDA4RC05QUU3LTIyQUIzQ0E0MTIxOQ=="
@@ -64,13 +66,13 @@ class FWFUITestBase: XCTestCase {
     ///   - loggedIn: If true, inject access token so the app starts in logged-in state.
     ///   - loginOutcome: Optional outcome for the sign-in button tap. Pass `"success"` or
     ///     `"failure"` to have the mock Apple auth immediately resolve instead of staying in progress.
-    ///   - showFirstLaunchScreen: If true, do NOT suppress the first-launch welcome sheet.
-    ///     Defaults to false so the sheet never blocks unrelated tests.
+    ///   - extraEnvironment: Other settings of UITestingObjectGraph, such as `FWF_UI_TEST_INVITE_LINK`.
     ///   - offlineAtLaunch: If true, the app's requests fail as if there's no connection until
     ///     the test calls `restoreConnection()`.
-    func launchApp(loggedIn: Bool = true, loginOutcome: String? = nil, showFirstLaunchScreen: Bool = false, isPro: Bool = false, offlineAtLaunch: Bool = false) {
+    func launchApp(loggedIn: Bool = true, loginOutcome: String? = nil, isPro: Bool = false, offlineAtLaunch: Bool = false, extraEnvironment: [String: String] = [:]) {
         app = XCUIApplication()
         app.launchEnvironment["FWF_UI_TESTING"] = "1"
+        app.launchEnvironment["FWF_UI_TEST_BACKEND_URL"] = Self.backendBaseURL
 
         if isPro {
             app.launchEnvironment["FWF_UI_TEST_IS_PRO"] = "1"
@@ -80,17 +82,7 @@ class FWFUITestBase: XCTestCase {
             app.launchEnvironment["FWF_UI_TEST_OFFLINE_AT_LAUNCH"] = "1"
         }
 
-        if showFirstLaunchScreen {
-            // Signal the app to reset the first-launch UserDefault before the view model
-            // reads it, so the sheet always appears. Using an env var (not a launch arg)
-            // avoids the volatile-domain problem where launch args prevent programmatic
-            // UserDefaults writes from being visible within the same session.
-            app.launchEnvironment["FWF_UI_TEST_SHOW_FIRST_LAUNCH"] = "1"
-        } else {
-            // Skip the first-launch welcome sheet via a launch arg so it never
-            // blocks interactions in tests that don't care about it.
-            app.launchArguments += ["-HasShownFirstLaunch", "YES"]
-        }
+        app.launchEnvironment.merge(extraEnvironment) { $1 }
 
         if loggedIn, let accessToken, let accessTokenExpiry, let refreshToken, let userId {
             app.launchEnvironment["FWF_UI_TEST_ACCESS_TOKEN"] = accessToken
@@ -107,8 +99,12 @@ class FWFUITestBase: XCTestCase {
         }
 
         setupSnapshot(app)
+        setupApp(app)
         app.launch()
     }
+
+    /// Last changes to the app's launch settings.
+    func setupApp(_ app: XCUIApplication) {}
 
     /// Let requests through again after launching with `offlineAtLaunch`.
     /// Keep the name in sync with OfflineAtLaunchHttpConnector in the app.
@@ -120,6 +116,36 @@ class FWFUITestBase: XCTestCase {
             nil,
             true
         )
+    }
+
+    // MARK: - Finding things on screen
+
+    /// Whatever has this identifier. SwiftUI decides what kind of element a view becomes, so tests
+    /// shouldn't depend on it.
+    func element(_ identifier: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    /// The element with this identifier whose label has the text. Cards and rows read as one label.
+    func element(_ identifier: String, containing text: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier)
+            .matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    }
+
+    /// Waits for an element, scrolls to it when it's further down, and taps it.
+    func tap(_ element: XCUIElement, timeout: TimeInterval = 15, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(element.waitForExistence(timeout: timeout), "Not on screen: \(element)", file: file, line: line)
+        for _ in 0..<5 where !element.isHittable { app.swipeUp(velocity: .slow) }
+        element.tap()
+    }
+
+    /// Opens a competition's page from the home screen, whatever group it's in.
+    func openCompetition(named name: String, file: StaticString = #filePath, line: UInt = #line) {
+        let cards = ["heroCompetitionCard", "activeCompetitionCard", "upcomingCompetitionRow", "finishedCompetitionRow"]
+        let card = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier IN %@ AND label CONTAINS %@", cards, name)).firstMatch
+        tap(card, file: file, line: line)
+        XCTAssertTrue(element("competitionDetailScreen").waitForExistence(timeout: 10), file: file, line: line)
     }
 
     // MARK: - Screenshot Helpers
@@ -226,7 +252,7 @@ class FWFUITestBase: XCTestCase {
             return updated
         }
 
-        let url = URL(string: "http://localhost:3000/testHelpers/seedCompetitionUsers")!
+        let url = URL(string: "\(Self.backendBaseURL)/testHelpers/seedCompetitionUsers")!
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -263,6 +289,8 @@ class FWFUITestBase: XCTestCase {
                               standTime: Int, standTimeGoal: Int) throws {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withFullDate]
+        // The app reports the person's own calendar days
+        formatter.timeZone = .current
 
         var summaries: [[String: Any]] = []
         for i in stride(from: daysAgo, through: 0, by: -1) {
@@ -290,7 +318,7 @@ class FWFUITestBase: XCTestCase {
         let startDate = ISO8601DateFormatter().string(from: Date())
         let endDate = ISO8601DateFormatter().string(from: Date(timeIntervalSinceNow: 7 * 24 * 60 * 60))
 
-        let url = URL(string: "http://localhost:3000/admin/createPublicCompetition")!
+        let url = URL(string: "\(Self.backendBaseURL)/admin/createPublicCompetition")!
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("some_admin_secret", forHTTPHeaderField: "Authorization")
@@ -348,11 +376,10 @@ class FWFUITestBase: XCTestCase {
     /// push a competition into the past so it lands in the app's "Completed" bucket
     /// (the iOS app derives Active/Upcoming/Completed purely from these dates).
     func setCompetitionDates(competitionId: String, start: Date, end: Date) throws {
-        let formatter = ISO8601DateFormatter()
         let body: [String: Any] = [
             "competitionId": competitionId,
-            "startDate": formatter.string(from: start),
-            "endDate": formatter.string(from: end)
+            "startDate": serverDay(start),
+            "endDate": serverDay(end)
         ]
         let (_, response) = try makeAuthenticatedRequest(
             method: "POST", path: "testHelpers/setCompetitionDates", body: body
@@ -364,7 +391,7 @@ class FWFUITestBase: XCTestCase {
     func makeUserPro() throws {
         guard let userId else { return }
 
-        let url = URL(string: "http://localhost:3000/testHelpers/setUserProStatus")!
+        let url = URL(string: "\(Self.backendBaseURL)/testHelpers/setUserProStatus")!
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -385,12 +412,21 @@ class FWFUITestBase: XCTestCase {
 
     // MARK: - Private
 
+    /// The calendar day here, in the middle of that day in UTC. The server keeps the UTC day, which
+    /// is already tomorrow in the evening in America.
+    private func serverDay(_ date: Date) -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withFullDate]
+        formatter.timeZone = .current
+        return formatter.string(from: date) + "T12:00:00Z"
+    }
+
     @discardableResult
     private func createCompetition(name: String, startDate: Date) throws -> String {
         let body: [String: Any] = [
             "displayName": name,
-            "startDate": ISO8601DateFormatter().string(from: startDate),
-            "endDate": ISO8601DateFormatter().string(from: Date(timeIntervalSinceNow: 7 * 24 * 60 * 60)),
+            "startDate": serverDay(startDate),
+            "endDate": serverDay(Date(timeIntervalSinceNow: 7 * 24 * 60 * 60)),
             "ianaTimezone": TimeZone.current.identifier
         ]
 

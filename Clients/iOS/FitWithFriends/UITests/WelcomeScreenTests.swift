@@ -9,13 +9,13 @@ import XCTest
 
 final class WelcomeScreenTests: FWFUITestBase {
     private var signInButton: XCUIElement {
-        app.buttons["signInButton"]
+        element("signInButton")
     }
 
     /// Stable handle for "welcome screen is presented" — the editorial copy may change
     /// across the redesign, so prefer the accessibility identifier over text matching.
     private var welcomeScreen: XCUIElement {
-        app.otherElements["welcomeScreen"]
+        element("welcomeScreen")
     }
 
     func testWelcomeScreenAppearance() {
@@ -23,7 +23,7 @@ final class WelcomeScreenTests: FWFUITestBase {
 
         // Verify welcome screen is presented
         XCTAssertTrue(welcomeScreen.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["FitWithFriends"].exists,
+        XCTAssertTrue(app.staticTexts["Fit with Friends"].exists,
                       "Welcome wordmark should be visible")
 
         // The Sign In with Apple button should be present
@@ -41,7 +41,7 @@ final class WelcomeScreenTests: FWFUITestBase {
         signInButton.tap()
 
         // Spinner should appear...
-        XCTAssertTrue(app.activityIndicators["loginProgressSpinner"].waitForExistence(timeout: 3))
+        XCTAssertTrue(element("loginProgressSpinner").waitForExistence(timeout: 3))
         // ...and the sign-in button should be gone
         XCTAssertFalse(signInButton.exists)
 
@@ -56,7 +56,7 @@ final class WelcomeScreenTests: FWFUITestBase {
         signInButton.tap()
 
         // After successful login the welcome screen is replaced by the home screen
-        XCTAssertTrue(app.otherElements["homeScreen"].waitForExistence(timeout: 10))
+        XCTAssertTrue(element("homeScreen").waitForExistence(timeout: 10))
         XCTAssertFalse(welcomeScreen.exists)
 
         takeScreenshot(name: "03_LoginSuccess")
@@ -70,7 +70,7 @@ final class WelcomeScreenTests: FWFUITestBase {
         signInButton.tap()
 
         // Error banner with the failure message should appear...
-        XCTAssertTrue(app.staticTexts["Login failed. Please try again"].waitForExistence(timeout: 5))
+        XCTAssertTrue(element("signInError").waitForExistence(timeout: 5))
         // ...and the sign-in button should be visible again
         XCTAssertTrue(signInButton.waitForExistence(timeout: 3))
 

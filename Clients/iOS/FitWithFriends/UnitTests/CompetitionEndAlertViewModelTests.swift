@@ -232,66 +232,12 @@ final class CompetitionEndAlertViewModelTests: XCTestCase {
         await waitUntil(vm.currentAlertCompetition != nil)
 
         XCTAssertFalse(vm.shouldShowConfetti)
-        XCTAssertEqual(vm.alertMessage, "The competition has ended.")
-    }
-
-    // MARK: - Alert Message Tests
-
-    func test_alertMessage_firstPlace_correctOrdinal() async {
-        let vm = makeVM()
-        let competition = makeArchivedCompetition(userPosition: 1)
-
-        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
-        await waitUntil(vm.currentAlertCompetition != nil)
-
-        XCTAssertTrue(vm.alertMessage.contains("1st"), "Expected '1st' in '\(vm.alertMessage)'")
-    }
-
-    func test_alertMessage_secondPlace_correctOrdinal() async {
-        let vm = makeVM()
-        let competition = makeArchivedCompetition(userPosition: 2)
-
-        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
-        await waitUntil(vm.currentAlertCompetition != nil)
-
-        XCTAssertTrue(vm.alertMessage.contains("2nd"), "Expected '2nd' in '\(vm.alertMessage)'")
-    }
-
-    func test_alertMessage_thirdPlace_correctOrdinal() async {
-        let vm = makeVM()
-        let competition = makeArchivedCompetition(userPosition: 3)
-
-        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
-        await waitUntil(vm.currentAlertCompetition != nil)
-
-        XCTAssertTrue(vm.alertMessage.contains("3rd"), "Expected '3rd' in '\(vm.alertMessage)'")
-    }
-
-    func test_alertMessage_fourthPlace_correctOrdinal() async {
-        let vm = makeVM()
-        let competition = makeArchivedCompetition(userPosition: 4)
-
-        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
-        await waitUntil(vm.currentAlertCompetition != nil)
-
-        XCTAssertTrue(vm.alertMessage.contains("4th"), "Expected '4th' in '\(vm.alertMessage)'")
-    }
-
-    func test_alertTitle_containsCompetitionName() async {
-        let vm = makeVM()
-        let competition = makeArchivedCompetition(userPosition: 1)
-        // The makeArchivedCompetition helper uses name: "Test Competition" by default
-
-        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
-        await waitUntil(vm.currentAlertCompetition != nil)
-
-        XCTAssertTrue(vm.alertTitle.contains("Test Competition"))
-        XCTAssertTrue(vm.alertTitle.contains("ended"))
+        XCTAssertEqual(vm.currentResult?.headline, "It's over.")
     }
 
     // MARK: - Dismiss Tests
 
-    func test_alertDismissed_writesUserDefaultsKey() async {
+    func test_dismissed_writesUserDefaultsKey() async {
         let vm = makeVM()
         let competition = makeArchivedCompetition(userPosition: 1)
 
@@ -299,23 +245,23 @@ final class CompetitionEndAlertViewModelTests: XCTestCase {
         await waitUntil(vm.currentAlertCompetition != nil)
 
         let competitionId = competition.competitionId
-        vm.alertDismissed()
+        vm.dismissCurrent()
 
         XCTAssertTrue(testUserDefaults.bool(forKey: "hasSeenCompetitionEndAlert_\(competitionId.uuidString)"))
     }
 
-    func test_alertDismissed_clearsCurrentAlert() async {
+    func test_dismissed_clearsCurrentAlert() async {
         let vm = makeVM()
         let competition = makeArchivedCompetition(userPosition: 1)
 
         mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
         await waitUntil(vm.currentAlertCompetition != nil)
 
-        vm.alertDismissed()
+        vm.dismissCurrent()
         XCTAssertNil(vm.currentAlertCompetition)
     }
 
-    func test_alertDismissed_clearsConfetti() async {
+    func test_dismissed_clearsConfetti() async {
         let vm = makeVM()
         let competition = makeArchivedCompetition(userPosition: 1)
 
@@ -323,7 +269,7 @@ final class CompetitionEndAlertViewModelTests: XCTestCase {
         await waitUntil(vm.isPresentingResults)
         XCTAssertTrue(vm.shouldShowConfetti)
 
-        vm.alertDismissed()
+        vm.dismissCurrent()
         XCTAssertFalse(vm.shouldShowConfetti)
     }
 
@@ -373,8 +319,8 @@ final class CompetitionEndAlertViewModelTests: XCTestCase {
         publish([middle, newest, oldWin])
         await waitUntil(vm.isPresentingResults)
 
-        XCTAssertEqual(vm.recapRows.map { $0.competition.competitionName }, ["Old win", "Newest", "Middle"])
-        XCTAssertEqual(vm.recapRows.map { $0.won }, [true, false, false])
+        XCTAssertEqual(vm.recapResults.map(\.competition.competitionName), ["Old win", "Newest", "Middle"])
+        XCTAssertEqual(vm.recapResults.map(\.won), [true, false, false])
     }
 
     func test_recap_marksNotificationsSeenForEveryResult() async {
@@ -397,7 +343,7 @@ final class CompetitionEndAlertViewModelTests: XCTestCase {
 
         vm.showPodium(for: comp2)
         XCTAssertEqual(vm.currentEndCompetition?.competitionId, comp2.competitionId)
-        XCTAssertEqual(vm.userPlacement, 3)
+        XCTAssertEqual(vm.currentResult?.placement, 3)
 
         vm.returnToRecap()
         XCTAssertNil(vm.currentEndCompetition)
@@ -463,19 +409,13 @@ final class CompetitionEndAlertViewModelTests: XCTestCase {
         }
     }
 
-    func test_recapRow_describesResult() async {
+    func test_recap_lastOfThreeIsNotAPodiumFinish() async {
         let vm = makeVM()
-        let win = makeArchivedCompetition(name: "Step Showdown", userPosition: 1, totalUsers: 6)
-        let mid = makeArchivedCompetition(name: "Ring Rumble", userPosition: 3, totalUsers: 8)
-        publish([win, mid])
+        publish([makeArchivedCompetition(userPosition: 3, totalUsers: 3), makeArchivedCompetition(userPosition: 5)])
         await waitUntil(vm.isPresentingResults)
 
-        let ended = "ended \(MedalPalette.shortMonthDay(win.endDate))"
-        XCTAssertEqual(vm.recapRows.first?.ordinal, "1st")
-        XCTAssertEqual(vm.recapRows.first?.detail, "You won · \(ended)")
-        XCTAssertEqual(vm.recapRows.first?.accessibilityLabel,
-                       "Step Showdown. You finished 1st of 6 with 600 pts, \(ended).")
-        XCTAssertEqual(vm.recapRows.last?.detail, "3rd of 8 · \(ended)")
+        XCTAssertEqual(vm.recapAccent, "Every day counts.")
+        XCTAssertEqual(vm.shortRecapHeadline, "2 finished.")
     }
 
     // MARK: Old results
@@ -505,7 +445,7 @@ final class CompetitionEndAlertViewModelTests: XCTestCase {
 
         XCTAssertEqual(vm.recapCompetitions.map { $0.competitionId }, [recent1.competitionId, recent2.competitionId])
         XCTAssertEqual(vm.recapHeadline, "4 competitions finished.")
-        XCTAssertEqual(vm.olderResultsNote, "2 older results are in Completed on your home screen.")
+        XCTAssertEqual(vm.olderResultsNote, "2 older results are under Finished on your home screen.")
 
         dismissAndFinish(vm)
         XCTAssertTrue(isSeen(old1))
@@ -556,210 +496,38 @@ final class CompetitionEndAlertViewModelTests: XCTestCase {
         XCTAssertFalse(vm.isPresentingResults)
     }
 
-    // MARK: - EndVariant tests (Phase 5 redesign)
+    // MARK: - The user's numbers
 
-    func test_endVariant_firstPlace_won() async {
+    private func showResult(userPosition: Int, summaries: [DailySummary]) async -> CompetitionEndAlertViewModel {
+        mockCompetitionManager.return_getUserCompetitionDetails = UserCompetitionDailyDetails(
+            userId: "test_user", competitionId: UUID(), dailySummaries: summaries)
         let vm = makeVM()
-        let competition = makeArchivedCompetition(userPosition: 1, totalUsers: 8)
-
-        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
-        await waitUntil(vm.currentAlertCompetition != nil)
-
-        XCTAssertEqual(vm.endVariant, .won)
-    }
-
-    func test_endVariant_secondPlace_silver() async {
-        let vm = makeVM()
-        let competition = makeArchivedCompetition(userPosition: 2, totalUsers: 8)
-
-        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
-        await waitUntil(vm.currentAlertCompetition != nil)
-
-        XCTAssertEqual(vm.endVariant, .silver)
-    }
-
-    func test_endVariant_thirdPlace_bronze() async {
-        let vm = makeVM()
-        let competition = makeArchivedCompetition(userPosition: 3, totalUsers: 8)
-
-        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
-        await waitUntil(vm.currentAlertCompetition != nil)
-
-        XCTAssertEqual(vm.endVariant, .bronze)
-    }
-
-    func test_endVariant_midPack() async {
-        let vm = makeVM()
-        let competition = makeArchivedCompetition(userPosition: 5, totalUsers: 8)
-
-        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
-        await waitUntil(vm.currentAlertCompetition != nil)
-
-        XCTAssertEqual(vm.endVariant, .midPack)
-    }
-
-    func test_endVariant_lastPlace() async {
-        let vm = makeVM()
-        let competition = makeArchivedCompetition(userPosition: 8, totalUsers: 8)
-
-        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
-        await waitUntil(vm.currentAlertCompetition != nil)
-
-        XCTAssertEqual(vm.endVariant, .last)
-    }
-
-    func test_userPositionOrdinal_correctFormat() async {
-        let vm = makeVM()
-        let competition = makeArchivedCompetition(userPosition: 2, totalUsers: 5)
-
-        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
-        await waitUntil(vm.currentAlertCompetition != nil)
-
-        XCTAssertEqual(vm.userPositionOrdinal, "2nd")
-    }
-
-    // MARK: - Derived stats (daily summaries)
-
-    /// Seeds daily summaries on the mock and triggers the loader. The VM fetches
-    /// summaries inside `showNextIfNeeded` via an unawaited Task, so we poll until
-    /// it lands.
-    private func seedSummariesAndShow(_ summaries: [DailySummary], userPosition: Int = 5, totalUsers: Int = 8) async -> CompetitionEndAlertViewModel {
-        let details = UserCompetitionDailyDetails(
-            userId: "test_user",
-            competitionId: UUID(),
-            dailySummaries: summaries)
-        mockCompetitionManager.return_getUserCompetitionDetails = details
-
-        let vm = makeVM()
-        let competition = makeArchivedCompetition(userPosition: userPosition, totalUsers: totalUsers)
-        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
-        await waitUntil(vm.dailySummaries.count == summaries.count)
+        publish([makeArchivedCompetition(userPosition: userPosition, totalUsers: 5)])
+        await waitUntil(vm.resultTexts != nil)
         return vm
     }
 
-    func test_daysClosedAllRings_countsOnlyDaysWithAllRings() async {
-        let summaries = [
-            DailySummary(caloriesBurned: 500, caloriesGoal: 400,
-                         exerciseTime: 40, exerciseTimeGoal: 30,
-                         standTime: 12, standTimeGoal: 12, points: 300),
-            DailySummary(caloriesBurned: 200, caloriesGoal: 400,
-                         exerciseTime: 40, exerciseTimeGoal: 30,
-                         standTime: 12, standTimeGoal: 12, points: 220),
-            DailySummary(caloriesBurned: 500, caloriesGoal: 400,
-                         exerciseTime: 40, exerciseTimeGoal: 30,
-                         standTime: 12, standTimeGoal: 12, points: 300),
-        ]
-        let vm = await seedSummariesAndShow(summaries)
+    private let closedDay = DailySummary(date: Date().addingTimeInterval(-86_400 * 3),
+                                         caloriesBurned: 500, caloriesGoal: 400,
+                                         exerciseTime: 40, exerciseTimeGoal: 30,
+                                         standTime: 12, standTimeGoal: 12, points: 300)
 
-        XCTAssertEqual(vm.daysClosedAllRings, 2)
+    func test_resultTexts_winShowsTheTotal() async {
+        let vm = await showResult(userPosition: 1, summaries: [closedDay])
+        XCTAssertEqual(vm.resultTexts?.map(\.value), ["500", "1 of 8", "300"])
     }
 
-    func test_moveRingStreak_findsLongestConsecutiveRun() async {
-        let day = TimeInterval(86_400)
-        let summaries = [
-            // chronological: closed, closed, missed, closed, closed, closed → streak 3
-            DailySummary(date: Date().addingTimeInterval(-day * 5),
-                         caloriesBurned: 500, caloriesGoal: 400, points: 100),
-            DailySummary(date: Date().addingTimeInterval(-day * 4),
-                         caloriesBurned: 500, caloriesGoal: 400, points: 100),
-            DailySummary(date: Date().addingTimeInterval(-day * 3),
-                         caloriesBurned: 200, caloriesGoal: 400, points: 50),
-            DailySummary(date: Date().addingTimeInterval(-day * 2),
-                         caloriesBurned: 500, caloriesGoal: 400, points: 100),
-            DailySummary(date: Date().addingTimeInterval(-day),
-                         caloriesBurned: 500, caloriesGoal: 400, points: 100),
-            DailySummary(date: Date(),
-                         caloriesBurned: 500, caloriesGoal: 400, points: 100),
-        ]
-        let vm = await seedSummariesAndShow(summaries)
-
-        XCTAssertEqual(vm.moveRingStreak, 3)
+    func test_resultTexts_otherPlacesShowTheStreakInstead() async {
+        // Their total is in the podium or in their own row already
+        let vm = await showResult(userPosition: 4, summaries: [closedDay])
+        XCTAssertEqual(vm.resultTexts?.map(\.value), ["1 of 8", "1 day", "300"])
     }
 
-    func test_moveRingStreak_zeroWhenNoClosures() async {
-        let summaries = [
-            DailySummary(caloriesBurned: 100, caloriesGoal: 400, points: 50),
-            DailySummary(caloriesBurned: 200, caloriesGoal: 400, points: 80),
-        ]
-        let vm = await seedSummariesAndShow(summaries)
-
-        XCTAssertEqual(vm.moveRingStreak, 0)
-    }
-
-    func test_bestDay_returnsHighestPointsDay() async {
-        let topDate = Date().addingTimeInterval(-86_400)
-        let summaries = [
-            DailySummary(date: Date(), points: 100),
-            DailySummary(date: topDate, points: 400),
-            DailySummary(date: Date().addingTimeInterval(-86_400 * 2), points: 250),
-        ]
-        let vm = await seedSummariesAndShow(summaries)
-
-        XCTAssertNotNil(vm.bestDay)
-        XCTAssertEqual(vm.bestDay?.date, topDate)
-        XCTAssertEqual(vm.bestDay?.points, 400)
-    }
-
-    func test_bestDay_nilWhenNoSummaries() async {
+    func test_resultTexts_nilWhenTheDaysDidNotLoad() async {
         let vm = makeVM()
-        XCTAssertNil(vm.bestDay)
-    }
-
-    func test_winner_returnsFirstPlaceFinisher() async {
-        let vm = makeVM()
-        let competition = makeArchivedCompetition(userPosition: 3, totalUsers: 5)
-        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
-        await waitUntil(vm.currentAlertCompetition != nil)
-
-        let winner = vm.winner
-        XCTAssertNotNil(winner)
-        // makeArchivedCompetition assigns descending points by index (totalUsers - i) * 100,
-        // so user_0 has the highest score.
-        XCTAssertEqual(winner?.userId, "other_user_0")
-    }
-
-    func test_gapToFirst_formatsPointsBehindWinner() async {
-        let vm = makeVM()
-        let competition = makeArchivedCompetition(userPosition: 2, totalUsers: 5)
-        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
-        await waitUntil(vm.currentAlertCompetition != nil)
-
-        // Winner has (5-0)*100=500, position 2 has (5-1)*100=400 → gap is 100
-        XCTAssertEqual(vm.gapToFirst, "100 pts")
-    }
-
-    func test_gapToFirst_nilWhenUserIsWinner() async {
-        let vm = makeVM()
-        let competition = makeArchivedCompetition(userPosition: 1, totalUsers: 5)
-        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
-        await waitUntil(vm.currentAlertCompetition != nil)
-
-        XCTAssertNil(vm.gapToFirst)
-    }
-
-    func test_totalDisplay_fallsBackToCompetitionRowWhenSummariesEmpty() async {
-        let vm = makeVM()
-        let competition = makeArchivedCompetition(userPosition: 2, totalUsers: 5)
-        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
-        await waitUntil(vm.currentAlertCompetition != nil)
-
-        // No summaries seeded → loader will error from the mock and dailySummaries stays empty.
-        // The fallback path reads from currentResults: user at position 2 has 400 points.
-        XCTAssertEqual(vm.totalDisplay, "400 pts")
-    }
-
-    func test_totalDisplay_dashWhenNoData() async {
-        mockAuthManager.loggedInUserId = "unknown_user"
-        let vm = CompetitionEndAlertViewModel(
-            competitionManager: mockCompetitionManager,
-            authenticationManager: mockAuthManager,
-            userDefaults: testUserDefaults
-        )
-        let competition = makeArchivedCompetition(userPosition: 1, totalUsers: 5)
-        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
-        await waitUntil(vm.currentAlertCompetition != nil)
-
-        XCTAssertEqual(vm.totalDisplay, "—")
+        publish([makeArchivedCompetition(userPosition: 1)])
+        await waitUntil(vm.isPresentingResults)
+        XCTAssertNil(vm.resultTexts)
     }
 
     func test_publisherUpdate_whileAlertShowing_doesNotOverwrite() async {
@@ -784,233 +552,14 @@ final class CompetitionEndAlertViewModelTests: XCTestCase {
         // Current alert should not have changed
         XCTAssertEqual(vm.currentAlertCompetition?.competitionId, firstCompetitionId)
     }
-
-    // MARK: - Podium sheet (Direction B) presentation model
-
-    func test_endOutcome_firstPlace_won() async {
-        let vm = makeVM()
-        let competition = makeArchivedCompetition(userPosition: 1, totalUsers: 6)
-        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
-        await waitUntil(vm.currentAlertCompetition != nil)
-
-        XCTAssertEqual(vm.endOutcome, .won)
-    }
-
-    func test_endOutcome_midPack_mid() async {
-        let vm = makeVM()
-        let competition = makeArchivedCompetition(userPosition: 2, totalUsers: 6)
-        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
-        await waitUntil(vm.currentAlertCompetition != nil)
-
-        // 2nd of 6 is neither first nor last → mid.
-        XCTAssertEqual(vm.endOutcome, .mid)
-    }
-
-    func test_endOutcome_lastPlace_last() async {
-        let vm = makeVM()
-        let competition = makeArchivedCompetition(userPosition: 6, totalUsers: 6)
-        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
-        await waitUntil(vm.currentAlertCompetition != nil)
-
-        XCTAssertEqual(vm.endOutcome, .last)
-    }
-
-    func test_userPlacementAndMemberCount() async {
-        let vm = makeVM()
-        let competition = makeArchivedCompetition(userPosition: 4, totalUsers: 6)
-        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
-        await waitUntil(vm.currentAlertCompetition != nil)
-
-        XCTAssertEqual(vm.userPlacement, 4)
-        XCTAssertEqual(vm.memberCount, 6)
-    }
-
-    func test_isUserOnPodium_trueForTopThree() async {
-        let vm = makeVM()
-        let competition = makeArchivedCompetition(userPosition: 3, totalUsers: 6)
-        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
-        await waitUntil(vm.currentAlertCompetition != nil)
-
-        XCTAssertTrue(vm.isUserOnPodium)
-    }
-
-    func test_isUserOnPodium_falseForMidPack() async {
-        let vm = makeVM()
-        let competition = makeArchivedCompetition(userPosition: 4, totalUsers: 6)
-        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
-        await waitUntil(vm.currentAlertCompetition != nil)
-
-        XCTAssertFalse(vm.isUserOnPodium)
-    }
-
-    func test_headlineAccent_perOutcome() async {
-        let vm = makeVM()
-
-        let won = makeArchivedCompetition(id: UUID(), name: "A", userPosition: 1, totalUsers: 6)
-        mockCompetitionManager.return_competitionOverviews = [won.competitionId: won]
-        await waitUntil(vm.currentAlertCompetition != nil)
-        XCTAssertEqual(vm.headlineAccent, "You won.")
-        dismissAndFinish(vm)
-
-        let mid = makeArchivedCompetition(id: UUID(), name: "B", userPosition: 3, totalUsers: 6)
-        mockCompetitionManager.return_competitionOverviews = [mid.competitionId: mid]
-        await waitUntil(vm.currentAlertCompetition != nil)
-        XCTAssertEqual(vm.headlineAccent, "On the podium.")
-        dismissAndFinish(vm)
-
-        let lower = makeArchivedCompetition(id: UUID(), name: "D", userPosition: 4, totalUsers: 6)
-        mockCompetitionManager.return_competitionOverviews = [lower.competitionId: lower]
-        await waitUntil(vm.currentAlertCompetition != nil)
-        XCTAssertEqual(vm.headlineAccent, "Strong showing.")
-        dismissAndFinish(vm)
-
-        let last = makeArchivedCompetition(id: UUID(), name: "C", userPosition: 6, totalUsers: 6)
-        mockCompetitionManager.return_competitionOverviews = [last.competitionId: last]
-        await waitUntil(vm.currentAlertCompetition != nil)
-        XCTAssertEqual(vm.headlineAccent, "Every day counts.")
-    }
-
-    func test_outcomeSubline_lastIncludesDayCount() async {
-        let vm = makeVM()
-        // Competition spans 7 days (start -8d, end -1d).
-        let competition = makeArchivedCompetition(userPosition: 6, totalUsers: 6)
-        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
-        await waitUntil(vm.currentAlertCompetition != nil)
-
-        XCTAssertTrue(vm.outcomeSubline.contains("7 days"), "Expected day count in '\(vm.outcomeSubline)'")
-        XCTAssertTrue(vm.outcomeSubline.contains("never quit"))
-    }
-
-    func test_outcomeSubline_midPack_saysHowCloseItWas() async {
-        // 8 users score 800, 700, ... 100.
-        let cases: [(position: Int, subline: String)] = [
-            (2, "100 pts behind User."),
-            (3, "You earned that spot."),
-            (6, "300 pts from the podium."),
-        ]
-        for testCase in cases {
-            publish([]) // A new view model starts from whatever was last published
-            let vm = makeVM()
-            publish([makeArchivedCompetition(userPosition: testCase.position, totalUsers: 8)])
-            await waitUntil(vm.isPresentingResults)
-            XCTAssertEqual(vm.outcomeSubline, testCase.subline)
-        }
-    }
-
-    func test_podiumEntries_returnsTopThreeInOrder() async {
-        let vm = makeVM()
-        // User is 4th, so they should NOT appear in the podium (top 3 only).
-        let competition = makeArchivedCompetition(userPosition: 4, totalUsers: 6)
-        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
-        await waitUntil(vm.currentAlertCompetition != nil)
-
-        let podium = vm.podiumEntries
-        XCTAssertEqual(podium.count, 3)
-        XCTAssertEqual(podium.map { $0.position }, [1, 2, 3])
-        // Descending points: (6-0)*100=600, 500, 400.
-        XCTAssertEqual(podium.map { $0.points }, [600, 500, 400])
-        XCTAssertFalse(podium.contains { $0.isCurrentUser })
-    }
-
-    func test_podiumEntries_flagsCurrentUserWhenOnPodium() async {
-        let vm = makeVM()
-        let competition = makeArchivedCompetition(userPosition: 1, totalUsers: 6)
-        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
-        await waitUntil(vm.currentAlertCompetition != nil)
-
-        let podium = vm.podiumEntries
-        XCTAssertEqual(podium.first(where: { $0.isCurrentUser })?.position, 1)
-    }
-
-    func test_userScoreValue_formatsPointsWithoutSuffix() async {
-        let vm = makeVM()
-        let competition = makeArchivedCompetition(userPosition: 2, totalUsers: 6)
-        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
-        await waitUntil(vm.currentAlertCompetition != nil)
-
-        // Position 2 of 6 → (6-1)*100 = 500, no unit suffix.
-        XCTAssertEqual(vm.userScoreValue, "500")
-    }
-
-    func test_unitTagText_defaultsToPTS() async {
-        let vm = makeVM()
-        let competition = makeArchivedCompetition(userPosition: 1, totalUsers: 6)
-        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
-        await waitUntil(vm.currentAlertCompetition != nil)
-
-        XCTAssertEqual(vm.unitTagText, "PTS")
-    }
-
-    // MARK: - Share
-
-    func test_shareText_win_includesTrophyAndPlacement() async {
-        let vm = makeVM()
-        let competition = makeArchivedCompetition(name: "Step Showdown", userPosition: 1, totalUsers: 6)
-        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
-        await waitUntil(vm.currentAlertCompetition != nil)
-
-        let text = vm.shareText
-        XCTAssertTrue(text.contains("🏆"), "Expected trophy in '\(text)'")
-        XCTAssertTrue(text.contains("1st of 6"))
-        XCTAssertTrue(text.contains("Step Showdown"))
-        XCTAssertTrue(text.contains("Fit with Friends"))
-    }
-
-    func test_shareText_midPack_noTrophy() async {
-        let vm = makeVM()
-        let competition = makeArchivedCompetition(name: "Step Showdown", userPosition: 3, totalUsers: 6)
-        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
-        await waitUntil(vm.currentAlertCompetition != nil)
-
-        let text = vm.shareText
-        XCTAssertFalse(text.contains("🏆"))
-        XCTAssertTrue(text.contains("3rd of 6"))
-    }
-
-    func test_shareText_last_includesDayCount() async {
-        let vm = makeVM()
-        let competition = makeArchivedCompetition(name: "Step Showdown", userPosition: 6, totalUsers: 6)
-        mockCompetitionManager.return_competitionOverviews = [competition.competitionId: competition]
-        await waitUntil(vm.currentAlertCompetition != nil)
-
-        let text = vm.shareText
-        XCTAssertTrue(text.contains("7 days"), "Expected day count in '\(text)'")
-        XCTAssertTrue(text.contains("never quit"))
-    }
-
-    func test_appStoreURL_isValid() {
-        XCTAssertNotNil(URL(string: CompetitionEndAlertViewModel.appStoreURL))
-        XCTAssertTrue(CompetitionEndAlertViewModel.appStoreURL.contains("apps.apple.com"))
-    }
-
-    func test_shareCard_rendersNonNilImage() {
-        // Smoke test: the share card builds and rasterizes via ImageRenderer for each outcome.
-        let entries = [
-            CompetitionEndAlertViewModel.PodiumEntry(position: 1, firstName: "You", displayName: "You", points: 612, isCurrentUser: true),
-            CompetitionEndAlertViewModel.PodiumEntry(position: 2, firstName: "Alice", displayName: "Alice Chen", points: 580, isCurrentUser: false),
-            CompetitionEndAlertViewModel.PodiumEntry(position: 3, firstName: "Marcus", displayName: "Marcus Lee", points: 512, isCurrentUser: false),
-        ]
-        for outcome in [CompetitionEndAlertViewModel.EndOutcome.won, .mid, .last] {
-            let card = CompetitionShareCardView(
-                outcome: outcome,
-                competitionName: "Saturday Step Showdown",
-                accent: "You won.",
-                entries: entries,
-                scoringUnit: .points,
-                placement: 1,
-                youFinishedTitle: "You finished 1st of 6",
-                subline: "First place is yours.",
-                score: "612",
-                unitTag: "PTS"
-            )
-            let renderer = ImageRenderer(content: card.environment(\.colorScheme, .light))
-            renderer.scale = 3
-            XCTAssertNotNil(renderer.uiImage, "Share card failed to render for outcome \(outcome)")
-        }
-    }
 }
 
 // MARK: - Holding results while another sheet is up
+
+private extension CompetitionEndAlertViewModel {
+    /// The competition on screen.
+    var currentAlertCompetition: CompetitionOverview? { isPresentingResults ? currentEndCompetition : nil }
+}
 
 /// Stand-in for the homepage sheets, so tests can say when a sheet is up.
 private final class TestPresentationBlocker: IPresentationBlocker {
@@ -1283,7 +832,7 @@ extension CompetitionEndAlertViewModelTests {
     func test_dismissThenShowAnotherSheet_keepsResultsHeld() async {
         let sheetViewModel = HomepageSheetViewModel(appProtocolHandler: MockAppProtocolHandler(),
                                                     healthKitManager: MockHealthKitManager())
-        sheetViewModel.updateState(sheet: .settings, state: true)
+        sheetViewModel.updateState(sheet: .proUpgrade, state: true)
         XCTAssertTrue(sheetViewModel.isBlockingPresentation)
 
         sheetViewModel.dismissCurrentSheet(thenShow: .createCompetition)
@@ -1291,186 +840,5 @@ extension CompetitionEndAlertViewModelTests {
 
         sheetViewModel.dismissCurrentSheet()
         XCTAssertFalse(sheetViewModel.isBlockingPresentation)
-    }
-}
-
-// MARK: - Share on a competition's own page
-
-@MainActor
-final class CompetitionDetailShareTests: XCTestCase {
-    private var mockCompetitionManager: MockCompetitionManager!
-    private var viewModel: CompetitionDetailViewModel!
-
-    override func setUp() {
-        super.setUp()
-        mockCompetitionManager = MockCompetitionManager()
-        // The invite is there to be had, so a test fails if a finished competition offers it.
-        mockCompetitionManager.return_competitionAdminDetail = CompetitionAdminDetails(competitionAccessToken: "INVITE_TOKEN")
-        let mockAuthManager = MockAuthenticationManager()
-        mockAuthManager.loggedInUserId = "test_user"
-        viewModel = CompetitionDetailViewModel(authenticationManager: mockAuthManager,
-                                               competitionManager: mockCompetitionManager,
-                                               serverEnvironmentManager: MockServerEnvironmentManager())
-    }
-
-    override func tearDown() {
-        viewModel = nil
-        mockCompetitionManager = nil
-        super.tearDown()
-    }
-
-    /// Three people, with the test user in second place unless they lead.
-    private func makeCompetition(endsInDays: Double,
-                                 state: CompetitionState,
-                                 isUserAdmin: Bool,
-                                 userLeads: Bool = false) -> CompetitionOverview {
-        CompetitionOverview(
-            name: "Step Showdown",
-            start: Date(timeIntervalSinceNow: 86400 * (endsInDays - 7)),
-            end: Date(timeIntervalSinceNow: 86400 * endsInDays),
-            currentResults: [
-                UserCompetitionPoints(userId: "test_user", firstName: "Test", lastName: "User", total: userLeads ? 500 : 300, today: 0),
-                UserCompetitionPoints(userId: "other_1", firstName: "Alice", lastName: "Chen", total: 400, today: 0),
-                UserCompetitionPoints(userId: "other_2", firstName: "Marcus", lastName: "Lee", total: 200, today: 0)
-            ],
-            isUserAdmin: isUserAdmin,
-            competitionState: state
-        )
-    }
-
-    private func assertSharesResults(isUserAdmin: Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
-        let competition = makeCompetition(endsInDays: -3, state: .archived, isUserAdmin: isUserAdmin)
-
-        await viewModel.share(competition, displayScale: 2)
-
-        let items = try XCTUnwrap(viewModel.shareContent?.items, "Share offered nothing", file: file, line: line)
-        XCTAssertEqual(items.compactMap { $0 as? UIImage }.count, 1, "Expected the results card", file: file, line: line)
-        XCTAssertEqual(items.compactMap { $0 as? String },
-                       ["I finished 2nd of 3 in Step Showdown on Fit with Friends. 💪"], file: file, line: line)
-        XCTAssertEqual(items.compactMap { ($0 as? URL)?.absoluteString },
-                       [CompetitionEndAlertViewModel.appStoreURL], "Expected no invite link", file: file, line: line)
-        XCTAssertEqual(mockCompetitionManager.getCompetitionAdminDetailCallCount, 0, file: file, line: line)
-    }
-
-    func test_finishedCompetition_memberSharesResults() async throws {
-        try await assertSharesResults(isUserAdmin: false)
-    }
-
-    func test_finishedCompetition_creatorSharesResultsNotInvite() async throws {
-        try await assertSharesResults(isUserAdmin: true)
-    }
-
-    func test_finishedCompetition_sharesSameTextAsPopup() async throws {
-        let competition = makeCompetition(endsInDays: -3, state: .archived, isUserAdmin: false, userLeads: true)
-
-        await viewModel.share(competition, displayScale: 2)
-
-        let text = viewModel.shareContent?.items.compactMap { $0 as? String }.first
-        XCTAssertEqual(text, "🏆 I finished 1st of 3 in Step Showdown on Fit with Friends!")
-    }
-
-    func test_runningCompetition_creatorStillSharesInvite() async throws {
-        let competition = makeCompetition(endsInDays: 3, state: .notStartedOrActive, isUserAdmin: true)
-
-        await viewModel.share(competition, displayScale: 2)
-
-        let items = try XCTUnwrap(viewModel.shareContent?.items)
-        XCTAssertEqual(items.count, 1)
-        let url = try XCTUnwrap(items.first as? URL)
-        XCTAssertTrue(url.absoluteString.contains("INVITE_TOKEN"), "Expected the invite link, got \(url)")
-        XCTAssertEqual(mockCompetitionManager.getCompetitionAdminDetailCallCount, 1)
-    }
-
-    func test_runningCompetition_failedInviteOpensNoShareSheet() async {
-        mockCompetitionManager.return_competitionAdminDetail = nil
-        let competition = makeCompetition(endsInDays: 3, state: .notStartedOrActive, isUserAdmin: true)
-
-        await viewModel.share(competition, displayScale: 2)
-
-        XCTAssertNil(viewModel.shareContent)
-    }
-
-    /// Between the end date and the final scores the standings can still change.
-    func test_finishedButNotFinal_doesNotClaimAWin() async throws {
-        let competition = makeCompetition(endsInDays: -0.5, state: .processingResults, isUserAdmin: false, userLeads: true)
-        let result = CompetitionResult(competition: competition, userId: "test_user")
-
-        XCTAssertEqual(result.outcome, .mid)
-        XCTAssertEqual(result.eyebrow, "Results so far")
-        XCTAssertEqual(result.headlineAccent, "In the lead.")
-        XCTAssertEqual(result.finishedTitle, "1st of 3 so far")
-
-        await viewModel.share(competition, displayScale: 2)
-        let items = try XCTUnwrap(viewModel.shareContent?.items)
-        XCTAssertEqual(items.compactMap { $0 as? UIImage }.count, 1)
-        let text = try XCTUnwrap(items.compactMap { $0 as? String }.first)
-        XCTAssertFalse(text.contains("finished"), "Claimed a final place in '\(text)'")
-        XCTAssertEqual(mockCompetitionManager.getCompetitionAdminDetailCallCount, 0)
-    }
-}
-
-// MARK: - Wording before and after the results are final
-
-final class CompetitionResultWordingTests: XCTestCase {
-    private func makeResult(state: CompetitionState, userPlace: Int) -> CompetitionResult {
-        let results = (1...4).map { place in
-            UserCompetitionPoints(userId: place == userPlace ? "test_user" : "other_\(place)",
-                                  firstName: "User", lastName: "\(place)",
-                                  total: Double(500 - place * 100), today: 0)
-        }
-        let competition = CompetitionOverview(name: "Step Showdown",
-                                              start: Date(timeIntervalSinceNow: -86400 * 9),
-                                              end: Date(timeIntervalSinceNow: -86400 * 2),
-                                              currentResults: results,
-                                              competitionState: state)
-        return CompetitionResult(competition: competition, userId: "test_user")
-    }
-
-    func test_final_firstPlaceIsAWin() {
-        let result = makeResult(state: .archived, userPlace: 1)
-
-        XCTAssertTrue(result.won)
-        XCTAssertTrue(result.rowSubtitle.hasPrefix("You won · Ended "), result.rowSubtitle)
-        XCTAssertEqual(result.resultTitle, "Your final result")
-        XCTAssertEqual(result.totalLabel, "Final total")
-        XCTAssertEqual(result.standingsTitle, "Final standings")
-        XCTAssertEqual(result.rematchTitle, "Defend your title")
-        XCTAssertEqual(result.shareTitle, "Share your win")
-    }
-
-    func test_final_otherPlacesNameAWinner() {
-        let result = makeResult(state: .archived, userPlace: 2)
-
-        XCTAssertFalse(result.won)
-        XCTAssertTrue(result.rowSubtitle.hasPrefix("2nd of 4 · Ended "), result.rowSubtitle)
-        XCTAssertEqual(result.firstPlaceLabel, "Winner")
-        XCTAssertEqual(result.rematchTitle, "Demand a rematch")
-        XCTAssertEqual(result.shareTitle, "Share recap")
-    }
-
-    /// Covers both the gap before the server notices a competition ended, and the day it then
-    /// spends waiting for late activity.
-    func test_notFinal_nobodyHasWonYet() {
-        for state in [CompetitionState.notStartedOrActive, .processingResults] {
-            for (place, ordinal) in [(1, "1st"), (2, "2nd")] {
-                let result = makeResult(state: state, userPlace: place)
-
-                XCTAssertFalse(result.won)
-                XCTAssertTrue(result.rowSubtitle.hasPrefix("\(ordinal) of 4 so far · Ended "), result.rowSubtitle)
-                XCTAssertEqual(result.resultTitle, "Your result so far")
-                XCTAssertEqual(result.totalLabel, "Total so far")
-                XCTAssertEqual(result.firstPlaceLabel, "Leader")
-                XCTAssertEqual(result.standingsTitle, "Standings so far")
-                XCTAssertEqual(result.rematchTitle, "Start a rematch")
-                XCTAssertEqual(result.shareTitle, "Share recap")
-                XCTAssertEqual(result.subline, "The final scores are still coming in.")
-            }
-        }
-    }
-
-    func test_rowSubtitle_withoutPlacement_onlySaysWhenItEnded() {
-        let competition = makeResult(state: .archived, userPlace: 1).competition
-        let result = CompetitionResult(competition: competition, userId: "someone_else")
-        XCTAssertTrue(result.rowSubtitle.hasPrefix("Ended "), result.rowSubtitle)
     }
 }

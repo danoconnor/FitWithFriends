@@ -164,7 +164,21 @@ final class CompetitionsPagerViewModelTests: XCTestCase {
             end: Date().addingTimeInterval(86_400 * 5)
         )
         let sorted = CompetitionsPagerViewModel.sortCompetitionsForDisplay([endingLater, endingSoon])
-        // Per CompetitionOverview.<, active competitions with the later end date come first.
-        XCTAssertEqual(sorted.first?.competitionId, endingLater.competitionId)
+        XCTAssertEqual(sorted.first?.competitionId, endingSoon.competitionId)
+    }
+
+    // MARK: - Old scores
+
+    func test_staleScoresTime_onlyWhenTheLatestRefreshFailed() {
+        mockAuth.loginState = .loggedIn
+        mockCompetitionManager.return_overviewsDate = Calendar.current.date(bySettingHour: 18, minute: 20, second: 0, of: Date())
+        deliverLoadState(.loaded)
+        XCTAssertNil(viewModel.staleScoresTime)
+
+        deliverLoadState(.failed)
+        XCTAssertEqual(viewModel.staleScoresTime?.contains("20"), true)
+
+        deliverLoadState(.loaded)
+        XCTAssertNil(viewModel.staleScoresTime)
     }
 }

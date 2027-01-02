@@ -129,11 +129,7 @@ final class WatchScreenshotTests: XCTestCase {
 
     func test03_CompetitionDetail_FullLeaderboard() {
         let overviews = twoActiveCompetitions(currentUserInSecondPlace: true)
-        let viewModel = WatchCompetitionDetailViewModel(
-            competition: overviews[0],
-            currentUserId: "u_me"
-        )
-        let view = WatchCompetitionDetailView(viewModel: viewModel, competitionManager: MockCompetitionManager())
+        let view = WatchCompetitionDetailView(competition: overviews[0], currentUserId: "u_me", competitionManager: MockCompetitionManager())
         snapshot(view, named: "03_CompetitionDetail_FullLeaderboard")
     }
 

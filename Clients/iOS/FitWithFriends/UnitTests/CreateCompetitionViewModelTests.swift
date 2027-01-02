@@ -3,365 +3,282 @@
 //  FitWithFriends
 //
 
-import Combine
 import XCTest
 @testable import Fit_with_Friends
 
 @MainActor
 final class CreateCompetitionViewModelTests: XCTestCase {
-    private var mockSubscriptionManager: MockSubscriptionManager!
-    private var mockCompetitionManager: MockCompetitionManager!
-    private var mockAuthenticationManager: MockAuthenticationManager!
-    private var homepageSheetViewModel: HomepageSheetViewModel!
-    private var cancellables: Set<AnyCancellable>!
+    private var subscriptionManager: MockSubscriptionManager!
+    private var competitionManager: MockCompetitionManager!
+    private let calendar = Calendar.current
 
     override func setUp() {
         super.setUp()
-        mockSubscriptionManager = MockSubscriptionManager()
-        mockCompetitionManager = MockCompetitionManager()
-        mockAuthenticationManager = MockAuthenticationManager()
-        homepageSheetViewModel = HomepageSheetViewModel(
-            appProtocolHandler: MockAppProtocolHandler(),
-            healthKitManager: MockHealthKitManager()
-        )
-        cancellables = []
+        subscriptionManager = MockSubscriptionManager()
+        competitionManager = MockCompetitionManager()
+        competitionManager.return_competitionOverviews = [:]
+        competitionManager.return_competitionAdminDetail = CompetitionAdminDetails(competitionAccessToken: "INVITE_TOKEN")
     }
 
-    override func tearDown() {
-        cancellables = nil
-        mockSubscriptionManager = nil
-        mockCompetitionManager = nil
-        mockAuthenticationManager = nil
-        homepageSheetViewModel = nil
-        super.tearDown()
+    private func makeViewModel(isPro: Bool = false) async -> CreateCompetitionViewModel {
+        subscriptionManager.return_isUserPro = isPro
+        let viewModel = CreateCompetitionViewModel(authenticationManager: MockAuthenticationManager(),
+                                                   competitionManager: competitionManager,
+                                                   subscriptionManager: subscriptionManager,
+                                                   serverEnvironmentManager: MockServerEnvironmentManager())
+        await settle()
+        return viewModel
     }
 
-    // MARK: - Helpers
-
-    private func makeViewModel() -> CreateCompetitionViewModel {
-        return CreateCompetitionViewModel(
-            authenticationManager: mockAuthenticationManager,
-            competitionManager: mockCompetitionManager,
-            subscriptionManager: mockSubscriptionManager,
-            homepageSheetViewModel: homepageSheetViewModel
-        )
+    /// Waits for published values, which arrive on a later turn of the main queue.
+    private func settle() async {
+        try? await Task.sleep(for: .milliseconds(50))
     }
 
-    // MARK: - isUserPro initial value
-
-    func test_isUserPro_initialValue_false_whenSubscriptionManagerIsFalse() {
-        mockSubscriptionManager.return_isUserPro = false
-        let viewModel = makeViewModel()
-        XCTAssertFalse(viewModel.isUserPro)
+    private func competition(_ name: String, endsInDays: Double = 5, isPublic: Bool = false, isUserAdmin: Bool = false) -> CompetitionOverview {
+        CompetitionOverview(name: name,
+                            start: Date(timeIntervalSinceNow: -86_400 * 2),
+                            end: Date(timeIntervalSinceNow: 86_400 * endsInDays),
+                            isUserAdmin: isUserAdmin,
+                            isPublic: isPublic)
     }
 
-    func test_isUserPro_initialValue_true_whenSubscriptionManagerIsTrue() {
-        mockSubscriptionManager.return_isUserPro = true
-        let viewModel = makeViewModel()
-        XCTAssertTrue(viewModel.isUserPro)
+    private func publish(_ competitions: [CompetitionOverview]) {
+        competitionManager.return_competitionOverviews = Dictionary(uniqueKeysWithValues: competitions.map { ($0.competitionId, $0) })
     }
 
-    // MARK: - isUserPro reactive updates
+    // MARK: - Starting point
 
-    func test_isUserPro_updatesReactively_whenSubscriptionManagerChanges() async {
-        mockSubscriptionManager.return_isUserPro = false
-        let viewModel = makeViewModel()
-        XCTAssertFalse(viewModel.isUserPro)
-
-        let expectation = XCTestExpectation(description: "isUserPro updates to true")
-
-        viewModel.$isUserPro
-            .dropFirst() // skip initial value
-            .sink { isUserPro in
-                if isUserPro {
-                    expectation.fulfill()
-                }
-            }
-            .store(in: &cancellables)
-
-        mockSubscriptionManager.return_isUserPro = true
-
-        await fulfillment(of: [expectation], timeout: 2.0)
-        XCTAssertTrue(viewModel.isUserPro)
+    func test_startsReadyToCreate() async {
+        let viewModel = await makeViewModel()
+        XCTAssertTrue(calendar.isDateInTomorrow(viewModel.startDate))
+        XCTAssertEqual(viewModel.dayCount, 7)
+        XCTAssertEqual(viewModel.selectedLength, 7)
+        XCTAssertEqual(viewModel.name, "Friends Challenge")
+        XCTAssertEqual(viewModel.rules, .default)
+        XCTAssertEqual(viewModel.mainAction, .create)
+        XCTAssertNil(viewModel.proNote)
     }
 
-    func test_isUserPro_multipleUpdates() async {
-        mockSubscriptionManager.return_isUserPro = false
-        let viewModel = makeViewModel()
+    // MARK: - Name
 
-        // Observe the first update: false → true
-        let firstUpdateExpectation = XCTestExpectation(description: "isUserPro updates to true")
-        viewModel.$isUserPro
-            .dropFirst()
-            .filter { $0 == true }
-            .first()
-            .sink { _ in firstUpdateExpectation.fulfill() }
-            .store(in: &cancellables)
-
-        mockSubscriptionManager.return_isUserPro = true
-        await fulfillment(of: [firstUpdateExpectation], timeout: 2.0)
-        XCTAssertTrue(viewModel.isUserPro)
-
-        // Observe the second update: true → false
-        let secondUpdateExpectation = XCTestExpectation(description: "isUserPro updates back to false")
-        viewModel.$isUserPro
-            .dropFirst()
-            .filter { $0 == false }
-            .first()
-            .sink { _ in secondUpdateExpectation.fulfill() }
-            .store(in: &cancellables)
-
-        mockSubscriptionManager.return_isUserPro = false
-        await fulfillment(of: [secondUpdateExpectation], timeout: 2.0)
-        XCTAssertFalse(viewModel.isUserPro)
+    func test_name_typedNameWins() async {
+        let viewModel = await makeViewModel()
+        viewModel.typedName = "  Turkey Trot  "
+        XCTAssertEqual(viewModel.name, "Turkey Trot")
+        viewModel.typedName = "   "
+        XCTAssertEqual(viewModel.name, viewModel.suggestedName)
+        viewModel.typedName = String(repeating: "a", count: 400)
+        XCTAssertEqual(viewModel.name.count, 255)
     }
 
-    // MARK: - createCompetition
-
-    func test_createCompetition_callsCompetitionManagerWithCorrectParams() async {
-        let viewModel = makeViewModel()
-        let startDate = Date()
-        let endDate = Date().addingTimeInterval(7 * 24 * 60 * 60)
-        let competitionName = "Test Competition"
-
-        viewModel.competitionName = competitionName
-        viewModel.startDate = startDate
-        viewModel.endDate = endDate
-        viewModel.createCompetition()
-
-        // Wait for the async task to complete (MockCompetitionManager delays 1 second)
-        let deadline = Date().addingTimeInterval(3.0)
-        while mockCompetitionManager.createCompetitionCallCount == 0 && Date() < deadline {
-            try? await Task.sleep(nanoseconds: 50_000_000)
-        }
-
-        XCTAssertEqual(mockCompetitionManager.createCompetitionCallCount, 1)
-        XCTAssertEqual(mockCompetitionManager.param_createCompetition_competitionName, competitionName)
-        XCTAssertEqual(mockCompetitionManager.param_createCompetition_startDate, startDate)
-        XCTAssertEqual(mockCompetitionManager.param_createCompetition_endDate, endDate)
-        XCTAssertEqual(mockCompetitionManager.param_createCompetition_scoringRules, .default)
-    }
-
-    func test_createCompetition_onSuccess_advancesToInviteStep() async {
-        let viewModel = makeViewModel()
-        let startDate = Date()
-        let endDate = Date().addingTimeInterval(7 * 24 * 60 * 60)
-
-        viewModel.competitionName = "My Competition"
-        viewModel.startDate = startDate
-        viewModel.endDate = endDate
-
-        let stepExpectation = XCTestExpectation(description: "wizard advances to invite step")
-        viewModel.$currentStep
-            .dropFirst()
-            .filter { $0 == .invite }
-            .first()
-            .sink { _ in stepExpectation.fulfill() }
-            .store(in: &cancellables)
-
-        viewModel.createCompetition()
-
-        await fulfillment(of: [stepExpectation], timeout: 3.0)
-        XCTAssertEqual(viewModel.currentStep, .invite,
-                       "viewmodel should advance to invite step after successful create")
-        XCTAssertEqual(viewModel.lastCreatedCompetitionName, "My Competition")
-    }
-
-    // MARK: - Templates + step navigation
-
-    func test_templates_includesAllFiveCanonicalTemplates() {
-        let ids = CreateCompetitionViewModel.templates.map(\.id)
-        XCTAssertEqual(ids, [
-            "quick-weekend",
-            "friends-challenge",
-            "step-streak",
-            "workout-wars",
-            "monthly-showdown",
-        ])
-    }
-
-    func test_applyTemplate_prefillsRuleAndAdvancesToScoringStep() {
-        let viewModel = makeViewModel()
-        let template = CreateCompetitionViewModel.templates.first { $0.id == "step-streak" }!
-
-        viewModel.applyTemplate(template)
-
-        XCTAssertEqual(viewModel.currentStep, .scoring)
-        XCTAssertEqual(viewModel.ruleKind, .daily)
-        XCTAssertEqual(viewModel.dailyMetric, .steps)
-        XCTAssertEqual(viewModel.competitionName, "Step Streak")
-        // Duration of 7 days → end should be ~7 days after start.
-        let diff = viewModel.endDate.timeIntervalSince(viewModel.startDate)
-        XCTAssertEqual(diff, 86_400 * 7, accuracy: 1.0)
-    }
-
-    func test_applyTemplate_monthlyShowdown_preservesDailyCap() {
-        let viewModel = makeViewModel()
-        let template = CreateCompetitionViewModel.templates.first { $0.id == "monthly-showdown" }!
-
-        viewModel.applyTemplate(template)
-
-        XCTAssertEqual(viewModel.currentStep, .scoring)
-        XCTAssertEqual(viewModel.ruleKind, .rings)
-        XCTAssertTrue(viewModel.dailyCapEnabled)
-        XCTAssertEqual(viewModel.dailyCap, 500)
-    }
-
-    func test_startBlank_resetsRuleToDefaultAndAdvances() {
-        let viewModel = makeViewModel()
-        // Pre-modify some state to make sure startBlank clears it.
-        viewModel.ruleKind = .workouts
-        viewModel.workoutMetric = .calories
-
-        viewModel.startBlank()
-
-        XCTAssertEqual(viewModel.currentStep, .scoring)
-        XCTAssertEqual(viewModel.ruleKind, .rings)
-        XCTAssertEqual(viewModel.competitionName, "")
-    }
-
-    func test_goBack_fromScoring_returnsToTemplates() {
-        let viewModel = makeViewModel()
-        viewModel.currentStep = .scoring
-
-        viewModel.goBack()
-
-        XCTAssertEqual(viewModel.currentStep, .templates)
-    }
-
-    func test_goBack_fromTemplates_dismissesSheet() {
-        homepageSheetViewModel.updateState(sheet: .createCompetition, state: true)
-        let viewModel = makeViewModel()
-        XCTAssertEqual(viewModel.currentStep, .templates)
-
-        viewModel.goBack()
-
-        // The sheet should be dismissed at this point.
-        XCTAssertFalse(homepageSheetViewModel.shouldShowSheet)
-    }
-
-    // MARK: - Pro gating (soft-gate)
-
-    func test_requiresProUserMissing_falseForDefaultRingsConfig_whenFree() {
-        mockSubscriptionManager.return_isUserPro = false
-        let viewModel = makeViewModel()
-        // Default rings config is allowed for free users.
-        XCTAssertFalse(viewModel.requiresProUserMissing)
-    }
-
-    func test_requiresProUserMissing_trueForNonRingsRule_whenFree() {
-        mockSubscriptionManager.return_isUserPro = false
-        let viewModel = makeViewModel()
+    func test_suggestedName_followsTheForm() async {
+        let viewModel = await makeViewModel(isPro: true)
+        viewModel.setLength(14)
+        XCTAssertEqual(viewModel.suggestedName, "Ring Rumble")
         viewModel.ruleKind = .daily
-
-        XCTAssertTrue(viewModel.requiresProUserMissing)
-    }
-
-    func test_requiresProUserMissing_trueWhenRingsCustomized_whenFree() {
-        mockSubscriptionManager.return_isUserPro = false
-        let viewModel = makeViewModel()
-        viewModel.includeStand = false  // dropping a ring counts as customization
-
-        XCTAssertTrue(viewModel.requiresProUserMissing)
-    }
-
-    func test_requiresProUserMissing_falseWhenUserIsPro() {
-        mockSubscriptionManager.return_isUserPro = true
-        let viewModel = makeViewModel()
+        XCTAssertEqual(viewModel.suggestedName, "Step Streak")
         viewModel.ruleKind = .workouts
-        viewModel.workoutMetric = .duration
-
-        XCTAssertFalse(viewModel.requiresProUserMissing)
+        XCTAssertEqual(viewModel.suggestedName, "Workout Wars")
     }
 
-    func test_canSubmit_falseWhenNameEmpty() {
-        mockSubscriptionManager.return_isUserPro = true
-        let viewModel = makeViewModel()
-        viewModel.competitionName = ""
+    // MARK: - Dates
 
-        XCTAssertFalse(viewModel.canSubmit)
+    func test_movingTheStart_keepsTheLength() async {
+        let viewModel = await makeViewModel()
+        viewModel.setLength(14)
+        viewModel.setStart(calendar.date(byAdding: .day, value: 40, to: Date())!)
+        XCTAssertEqual(viewModel.dayCount, 14)
+        XCTAssertEqual(viewModel.startDate, calendar.startOfDay(for: viewModel.startDate))
     }
 
-    func test_canSubmit_falseWhenZeroRingsSelected() {
-        mockSubscriptionManager.return_isUserPro = true
-        let viewModel = makeViewModel()
-        viewModel.competitionName = "Foo"
-        viewModel.includeCalories = false
-        viewModel.includeExercise = false
-        viewModel.includeStand = false
-
-        XCTAssertFalse(viewModel.canSubmit)
+    func test_end_staysWithinWhatTheServerTakes() async {
+        let viewModel = await makeViewModel()
+        viewModel.setEnd(calendar.date(byAdding: .day, value: 200, to: viewModel.startDate)!)
+        XCTAssertEqual(viewModel.dayCount, 31)
+        XCTAssertNil(viewModel.selectedLength)
+        viewModel.setEnd(viewModel.startDate)
+        XCTAssertEqual(viewModel.dayCount, 2)
     }
 
-    func test_canSubmit_trueForValidProConfig() {
-        mockSubscriptionManager.return_isUserPro = true
-        let viewModel = makeViewModel()
-        viewModel.competitionName = "Foo"
+    // MARK: - Rules
+
+    func test_rings_oneAlwaysCounts() async {
+        let viewModel = await makeViewModel(isPro: true)
+        viewModel.toggle(.exercise)
+        viewModel.toggle(.stand)
+        viewModel.toggle(.calories)
+        XCTAssertEqual(viewModel.includedRings, [.calories])
+        XCTAssertEqual(viewModel.ringsText, "1 point a percent, up to 200 a day")
+    }
+
+    func test_dailyLimit_neverMoreThanTheServerTakes() async {
+        let viewModel = await makeViewModel(isPro: true)
+        viewModel.hasDailyLimit = true
+        XCTAssertEqual(viewModel.rules.dailyLimit, 400)
+        viewModel.changeDailyLimit(by: 100)
+        XCTAssertEqual(viewModel.dailyLimit, 600)
+        XCTAssertFalse(viewModel.canRaiseDailyLimit)
+
+        viewModel.toggle(.stand)
+        XCTAssertEqual(viewModel.dailyLimit, 400)
+        viewModel.changeDailyLimit(by: -100)
+        XCTAssertEqual(viewModel.dailyLimit, 100)
+        XCTAssertFalse(viewModel.canLowerDailyLimit)
+    }
+
+    func test_goalFloor_onlyForRingsThatCount() async {
+        let viewModel = await makeViewModel(isPro: true)
+        viewModel.toggle(.exercise)
+        viewModel.hasGoalFloor = true
+        viewModel.moveFloor = 650
+        guard case let .rings(rings, minGoals, _) = viewModel.rules else { return XCTFail("Expected rings") }
+        XCTAssertEqual(rings, [.calories, .stand])
+        XCTAssertEqual(minGoals?.floor(for: .calories), 650)
+        XCTAssertNil(minGoals?.floor(for: .exercise))
+        XCTAssertEqual(minGoals?.floor(for: .stand), 10)
+    }
+
+    func test_workoutTypes() async {
+        let viewModel = await makeViewModel(isPro: true)
+        viewModel.ruleKind = .workouts
+        XCTAssertEqual(viewModel.rules, .workouts(metric: .duration, activityTypes: nil))
+        XCTAssertEqual(viewModel.workoutTypesText, "Any")
+        viewModel.toggle(workoutType: 37)
+        XCTAssertEqual(viewModel.workoutTypesText, "Running")
+        viewModel.toggle(workoutType: 13)
+        XCTAssertEqual(viewModel.rules, .workouts(metric: .duration, activityTypes: [13, 37]))
+        XCTAssertEqual(viewModel.workoutTypesText, "2 types")
+    }
+
+    // MARK: - Pro
+
+    func test_everythingButPlainRingsNeedsPro() async {
+        let viewModel = await makeViewModel()
         viewModel.ruleKind = .daily
-        viewModel.dailyMetric = .steps
-
-        XCTAssertTrue(viewModel.canSubmit)
-    }
-
-    // MARK: - buildRule branches
-
-    func test_buildRule_normalisesToDefaultWhenAllRingsAndNoCustomisation() {
-        let viewModel = makeViewModel()
-        // Out-of-box defaults match `.default`.
-        let rule = viewModel.buildRule()
-        XCTAssertTrue(rule.isDefault)
-    }
-
-    func test_buildRule_ringsWithSubsetAndMinGoals() {
-        let viewModel = makeViewModel()
-        viewModel.includeStand = false
-        viewModel.enforceMinGoals = true
-        viewModel.minCalories = 350
-
-        let rule = viewModel.buildRule()
-        guard case let .rings(rings, minGoals, _) = rule else {
-            return XCTFail("Expected rings rule, got \(rule)")
-        }
-        XCTAssertFalse(rings.contains(.stand))
-        XCTAssertEqual(minGoals?.calories, 350)
-    }
-
-    func test_buildRule_workoutsCarriesMetricAndTypes() {
-        let viewModel = makeViewModel()
+        XCTAssertEqual(viewModel.mainAction, .startProAndCreate)
+        XCTAssertEqual(viewModel.proNote, "Steps need Pro, $2.99 a month. Rings are free.")
         viewModel.ruleKind = .workouts
-        viewModel.workoutMetric = .calories
-        viewModel.selectedActivityTypes = [37, 52]  // arbitrary HK raw values
-
-        let rule = viewModel.buildRule()
-        guard case let .workouts(metric, types) = rule else {
-            return XCTFail("Expected workouts rule, got \(rule)")
-        }
-        XCTAssertEqual(metric, .calories)
-        XCTAssertEqual(types, [37, 52])
+        XCTAssertEqual(viewModel.proFeature, .workouts)
+        viewModel.ruleKind = .rings
+        viewModel.hasGoalFloor = true
+        XCTAssertEqual(viewModel.proFeature, .extraRules)
+        viewModel.hasGoalFloor = false
+        viewModel.toggle(.stand)
+        XCTAssertEqual(viewModel.proFeature, .someRings)
+        viewModel.toggle(.stand)
+        XCTAssertNil(viewModel.proFeature)
     }
 
-    func test_buildRule_workoutsEmptyTypesBecomesNil() {
-        let viewModel = makeViewModel()
-        viewModel.ruleKind = .workouts
-        viewModel.workoutMetric = .duration
-        viewModel.selectedActivityTypes = []
-
-        let rule = viewModel.buildRule()
-        guard case let .workouts(_, types) = rule else {
-            return XCTFail("Expected workouts rule, got \(rule)")
-        }
-        XCTAssertNil(types, "Empty type set should serialize as nil (any-workout)")
-    }
-
-    func test_buildRule_dailySteps() {
-        let viewModel = makeViewModel()
+    func test_buyingPro_createsRightAfter() async {
+        let viewModel = await makeViewModel()
         viewModel.ruleKind = .daily
-        viewModel.dailyMetric = .steps
+        await viewModel.performMainAction()
+        XCTAssertEqual(subscriptionManager.purchaseProSubscriptionCallCount, 1)
+        XCTAssertEqual(competitionManager.param_createCompetition_scoringRules, .daily(metric: .steps))
+        XCTAssertNotNil(viewModel.created)
+    }
 
-        let rule = viewModel.buildRule()
-        guard case let .daily(metric) = rule else {
-            return XCTFail("Expected daily rule, got \(rule)")
-        }
-        XCTAssertEqual(metric, .steps)
+    func test_cancelledPurchase_changesNothing() async {
+        subscriptionManager.return_purchaseProSubscription_error = SubscriptionError.userCancelled
+        let viewModel = await makeViewModel()
+        viewModel.ruleKind = .daily
+        await viewModel.performMainAction()
+        XCTAssertEqual(competitionManager.createCompetitionCallCount, 0)
+        XCTAssertNil(viewModel.errorMessage)
+    }
+
+    func test_failedPurchase_saysSo() async {
+        subscriptionManager.return_purchaseProSubscription_error = SubscriptionError.unknown
+        let viewModel = await makeViewModel()
+        viewModel.ruleKind = .daily
+        await viewModel.performMainAction()
+        XCTAssertEqual(competitionManager.createCompetitionCallCount, 0)
+        XCTAssertEqual(viewModel.errorMessage, "The purchase didn't go through. Try again.")
+    }
+
+    // MARK: - Limit
+
+    func test_freeUserWithOneRunning_isOfferedPro() async {
+        let running = competition("Move More, Win More")
+        publish([running, competition("Public one", isPublic: true)])
+        let viewModel = await makeViewModel()
+        XCTAssertEqual(viewModel.mainAction, .goPro)
+        XCTAssertEqual(viewModel.limit?.title, "You already have one running")
+        XCTAssertEqual(viewModel.limit?.message, "Free runs one at a time. Move More, Win More ends \(running.days.lastDay.fwfMonthDay).")
+
+        // Buying Pro only makes room. The form is still there to look over.
+        await viewModel.performMainAction()
+        await settle()
+        XCTAssertEqual(competitionManager.createCompetitionCallCount, 0)
+        XCTAssertEqual(viewModel.mainAction, .create)
+    }
+
+    func test_publicAndFinishedCompetitions_leaveRoom() async {
+        publish([competition("Public one", isPublic: true), competition("Old one", endsInDays: -3)])
+        let viewModel = await makeViewModel()
+        XCTAssertNil(viewModel.limit)
+    }
+
+    func test_proUser_isLimitedAtTen() async {
+        publish((1...9).map { competition("Number \($0)") })
+        let viewModel = await makeViewModel(isPro: true)
+        XCTAssertNil(viewModel.limit)
+        publish((1...10).map { competition("Number \($0)") })
+        await settle()
+        XCTAssertEqual(viewModel.mainAction, .unavailable)
+        XCTAssertEqual(viewModel.limit?.title, "You're already in 10")
+    }
+
+    func test_limitOnlyTheServerKnew() async {
+        competitionManager.return_createCompetition_error = HttpError.clientError(
+            code: 400, details: FWFErrorDetails(context: "", errorDetails: nil, customErrorCode: FWFErrorCode.tooManyActiveCompetitions.rawValue))
+        let viewModel = await makeViewModel()
+        await viewModel.performMainAction()
+        XCTAssertEqual(viewModel.mainAction, .goPro)
+        XCTAssertEqual(viewModel.limit?.message, "Free runs one at a time.")
+        XCTAssertNil(viewModel.created)
+    }
+
+    // MARK: - Creating
+
+    func test_create_sendsTheForm() async {
+        let viewModel = await makeViewModel()
+        viewModel.typedName = "Turkey Trot"
+        viewModel.setLength(3)
+        await viewModel.performMainAction()
+        XCTAssertEqual(competitionManager.param_createCompetition_competitionName, "Turkey Trot")
+        XCTAssertEqual(competitionManager.param_createCompetition_startDate, viewModel.startDate)
+        XCTAssertEqual(competitionManager.param_createCompetition_endDate, viewModel.endDate)
+        XCTAssertEqual(competitionManager.param_createCompetition_scoringRules, .default)
+        XCTAssertEqual(viewModel.created?.name, "Turkey Trot")
+    }
+
+    func test_create_failure_keepsTheForm() async {
+        competitionManager.return_createCompetition_error = HttpError.generic
+        let viewModel = await makeViewModel()
+        await viewModel.performMainAction()
+        XCTAssertNil(viewModel.created)
+        XCTAssertEqual(viewModel.errorMessage, "We couldn't create it. Check your connection and try again.")
+        XCTAssertFalse(viewModel.isWorking)
+    }
+
+    func test_inviteLink_isForTheNewOne() async {
+        let older = competition("Turkey Trot", endsInDays: -3, isUserAdmin: true)
+        publish([older])
+        let viewModel = await makeViewModel()
+        viewModel.typedName = "Turkey Trot"
+
+        // The list doesn't have it yet, so there's no link. The competition is there all the same.
+        await viewModel.performMainAction()
+        XCTAssertNotNil(viewModel.created)
+        XCTAssertEqual(viewModel.inviteLink, .failed)
+
+        let new = competition("Turkey Trot", isUserAdmin: true)
+        publish([older, new])
+        await viewModel.loadInviteLink()
+        XCTAssertEqual(viewModel.created?.competitionId, new.competitionId)
+        guard case let .ready(url) = viewModel.inviteLink else { return XCTFail("Expected a link") }
+        XCTAssertTrue(url.absoluteString.contains("INVITE_TOKEN"))
     }
 }

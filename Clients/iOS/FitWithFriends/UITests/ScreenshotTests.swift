@@ -9,18 +9,12 @@
 import XCTest
 
 final class ScreenshotTests: FWFUITestBase {
-    private var homeScreen: XCUIElement { app.otherElements["homeScreen"] }
-    private var welcomeScreen: XCUIElement { app.otherElements["welcomeScreen"] }
-    private var competitionDetailScreen: XCUIElement { app.staticTexts["competitionDetailScreen"] }
-    private var competitionEndScreen: XCUIElement { app.staticTexts["competitionEndScreen"] }
-    private var createWizard: XCUIElement { app.otherElements["createWizard"] }
-
     /// 01 — Welcome / sign-in screen
     func test01_WelcomeScreen() {
         launchApp(loggedIn: false)
 
-        XCTAssertTrue(welcomeScreen.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["signInButton"].waitForExistence(timeout: 3))
+        XCTAssertTrue(element("welcomeScreen").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("signInButton").waitForExistence(timeout: 3))
 
         snapshot("01_WelcomeScreen")
     }
@@ -35,8 +29,7 @@ final class ScreenshotTests: FWFUITestBase {
 
         launchApp(loggedIn: true, isPro: true)
 
-        XCTAssertTrue(homeScreen.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Move More, Win More"].waitForExistence(timeout: 15))
+        XCTAssertTrue(element("heroCompetitionCard", containing: "Move More, Win More").waitForExistence(timeout: 15))
 
         snapshot("02_HomeScreen")
     }
@@ -51,12 +44,7 @@ final class ScreenshotTests: FWFUITestBase {
 
         launchApp(loggedIn: true, isPro: true)
 
-        XCTAssertTrue(homeScreen.waitForExistence(timeout: 10))
-        let competitionText = app.staticTexts["Move More, Win More"]
-        XCTAssertTrue(competitionText.waitForExistence(timeout: 15))
-        competitionText.tap()
-
-        XCTAssertTrue(competitionDetailScreen.waitForExistence(timeout: 5))
+        openCompetition(named: "Move More, Win More")
 
         snapshot("03_CompetitionDetail")
     }
@@ -87,48 +75,25 @@ final class ScreenshotTests: FWFUITestBase {
 
         launchApp(loggedIn: true)
 
-        XCTAssertTrue(homeScreen.waitForExistence(timeout: 10))
-        let competitionText = app.staticTexts["Move More, Win More"]
-        XCTAssertTrue(competitionText.waitForExistence(timeout: 15))
-        competitionText.tap()
+        openCompetition(named: "Move More, Win More")
 
-        XCTAssertTrue(competitionDetailScreen.waitForExistence(timeout: 5))
-
-        // Tap on Alice Chen — scope to the leaderboard in the detail sheet to avoid
-        // matching the home screen leaderboard visible behind the modal
-        let leaderboard = app.otherElements["competitionLeaderboard"].firstMatch
-        XCTAssertTrue(leaderboard.waitForExistence(timeout: 5))
-        let userRow = leaderboard.staticTexts["Alice Chen"]
-        XCTAssertTrue(userRow.waitForExistence(timeout: 5))
-        userRow.tap()
-
-        // Wait for the daily details to load — uses an inline navigation title.
-        XCTAssertTrue(app.navigationBars["Alice Chen"].waitForExistence(timeout: 10))
+        tap(element("standingsRow", containing: "Alice Chen"))
+        XCTAssertTrue(element("dayRow").waitForExistence(timeout: 10))
 
         snapshot("03b_UserDailyDetails")
     }
 
-    /// 04 — Create competition wizard with name filled in (Step 2)
+    /// 04 — The form for a new competition, with a name filled in
     func test04_CreateCompetition() throws {
         launchApp(loggedIn: true, isPro: true)
 
-        XCTAssertTrue(homeScreen.waitForExistence(timeout: 10))
-
-        let newCompButton = app.buttons["createCompetitionButton"]
-        XCTAssertTrue(newCompButton.waitForExistence(timeout: 5))
-        newCompButton.tap()
-
-        XCTAssertTrue(createWizard.waitForExistence(timeout: 5))
-
-        // Skip the templates step
-        let startBlank = app.buttons["createWizardStartBlank"]
-        XCTAssertTrue(startBlank.waitForExistence(timeout: 3))
-        startBlank.tap()
-
-        let nameField = app.textFields["e.g., January Challenge"]
-        XCTAssertTrue(nameField.waitForExistence(timeout: 3))
+        tap(element("createCompetitionButton"))
+        let nameField = element("competitionNameField")
+        XCTAssertTrue(nameField.waitForExistence(timeout: 5))
         nameField.tap()
-        nameField.typeText("Move More, Win More")
+        // Return closes the keyboard, so the rest of the form is in the picture
+        nameField.typeText("Move More, Win More\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
 
         snapshot("04_CreateCompetition")
     }
@@ -140,16 +105,9 @@ final class ScreenshotTests: FWFUITestBase {
 
         launchApp(loggedIn: true)
 
-        XCTAssertTrue(homeScreen.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Community Run"].waitForExistence(timeout: 10))
-
-        let upgradeButton = app.buttons["Upgrade to Pro"].firstMatch
-        XCTAssertTrue(upgradeButton.waitForExistence(timeout: 5))
-        upgradeButton.tap()
-
-        // Custom Pro view exposes a "Close" button via accessibility label on the
-        // "Maybe later" pill — verify the sheet appeared.
-        XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 5))
+        tap(element("publicCompetitionCard", containing: "Community Run"))
+        tap(element("publicCompetitionUpgradeButton"))
+        XCTAssertTrue(element("startProButton").waitForExistence(timeout: 10))
 
         snapshot("05_ProUpgradeSheet")
     }
@@ -174,10 +132,8 @@ final class ScreenshotTests: FWFUITestBase {
 
         launchApp(loggedIn: true, isPro: true)
 
-        // The redesign replaces the old `.alert(...)` with a full-screen cover
-        // containing the variant-specific celebration. Confetti is already in
-        // motion when the cover appears.
-        XCTAssertTrue(competitionEndScreen.waitForExistence(timeout: 30))
+        // Confetti is already in motion when the results appear
+        XCTAssertTrue(element("competitionEndScreen").waitForExistence(timeout: 30))
 
         snapshot("06_CompetitionEndAlert")
     }

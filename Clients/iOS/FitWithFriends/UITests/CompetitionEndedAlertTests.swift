@@ -2,18 +2,16 @@
 //  CompetitionEndedAlertTests.swift
 //  FitWithFriends UITests
 //
-//  Note: the redesign replaces the old `UIAlert` with a full-screen
-//  `CompetitionEndView` sheet. Tests now look for the screen's accessibility
-//  identifier rather than `app.alerts.firstMatch`. Several ended competitions share one
-//  sheet: a recap list whose rows open each podium.
+//  The results that show by themselves when a competition has ended. Several ended competitions
+//  share one sheet: a list whose rows open each podium.
 //
 
 import XCTest
 
 final class CompetitionEndedAlertTests: FWFUITestBase {
-    private var homeScreen: XCUIElement { app.otherElements["homeScreen"] }
-    private var endScreen: XCUIElement { app.staticTexts["competitionEndScreen"] }
-    private var endDismissButton: XCUIElement { app.buttons["competitionEndDismiss"] }
+    private var homeScreen: XCUIElement { element("homeScreen") }
+    private var endScreen: XCUIElement { element("competitionEndScreen") }
+    private var endDismissButton: XCUIElement { element("competitionEndDismiss") }
 
     func testAlertShownForArchivedCompetition() throws {
         let competitionId = try createTestCompetition(name: "Finished Competition")
@@ -44,7 +42,7 @@ final class CompetitionEndedAlertTests: FWFUITestBase {
         XCTAssertFalse(endScreen.waitForExistence(timeout: 5))
     }
 
-    func testRematchOpensCreateWizard() throws {
+    func testRematchOpensTheForm() throws {
         let competitionId = try createTestCompetition(name: "Rematch Competition")
         try setCompetitionArchived(competitionId: competitionId, userPoints: 500)
 
@@ -53,16 +51,15 @@ final class CompetitionEndedAlertTests: FWFUITestBase {
         XCTAssertTrue(homeScreen.waitForExistence(timeout: 30))
         XCTAssertTrue(endScreen.waitForExistence(timeout: 30))
 
-        // Tapping the rematch / new-competition CTA must dismiss the end cover AND
-        // open the create wizard (the bug: the cover dismissed but nothing followed).
-        let rematchButton = app.buttons["competitionEndRematchButton"]
+        // The bug: the results closed but nothing followed
+        let rematchButton = element("competitionEndRematchButton")
         XCTAssertTrue(rematchButton.waitForExistence(timeout: 5))
         rematchButton.tap()
 
         XCTAssertTrue(endScreen.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(app.otherElements["createWizard"].waitForExistence(timeout: 10))
+        XCTAssertTrue(element("competitionNameField").waitForExistence(timeout: 10))
 
-        takeScreenshot(name: "12_RematchCreateWizard")
+        takeScreenshot(name: "12_RematchForm")
     }
 
     func testFirstTapOnShareHasSomethingToShare() throws {
@@ -72,7 +69,7 @@ final class CompetitionEndedAlertTests: FWFUITestBase {
         launchApp(loggedIn: true)
         XCTAssertTrue(endScreen.waitForExistence(timeout: 30))
 
-        let shareButton = app.buttons["competitionEndShareButton"]
+        let shareButton = element("competitionEndShareButton")
         XCTAssertTrue(shareButton.waitForExistence(timeout: 5))
         shareButton.tap()
 
@@ -101,15 +98,15 @@ final class CompetitionEndedAlertTests: FWFUITestBase {
 
         // Open a podium and come back to the list
         rows.firstMatch.tap()
-        let backButton = app.buttons["competitionEndBackToRecap"]
+        let backButton = element("competitionEndBackToRecap")
         XCTAssertTrue(backButton.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["competitionEndRematchButton"].exists)
+        XCTAssertTrue(element("competitionEndRematchButton").exists)
         takeScreenshot(name: "14_CompetitionRecapPodium")
         backButton.tap()
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5))
 
         // One Done closes all of them for good
-        endDismissButton.tap()
+        tap(element("competitionEndDone"))
         XCTAssertTrue(endScreen.waitForNonExistence(timeout: 5))
         XCTAssertFalse(endScreen.waitForExistence(timeout: 5))
     }
@@ -126,16 +123,15 @@ final class CompetitionEndedAlertTests: FWFUITestBase {
         let rows = app.buttons.matching(identifier: "competitionRecapRow")
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5))
         rows.firstMatch.tap()
-        let standingsButton = app.buttons["competitionEndStandingsButton"]
+        let standingsButton = element("competitionEndStandingsButton")
         XCTAssertTrue(standingsButton.waitForExistence(timeout: 5))
         standingsButton.tap()
 
-        let detailScreen = app.staticTexts["competitionDetailScreen"]
+        let detailScreen = element("competitionDetailScreen")
         XCTAssertTrue(detailScreen.waitForExistence(timeout: 10))
-        // Drag the standings sheet down to close it
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12))
-            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
+        app.navigationBars.buttons["BackButton"].firstMatch.tap()
 
+        // The recap isn't finished yet, so it comes back
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10))
     }
 
