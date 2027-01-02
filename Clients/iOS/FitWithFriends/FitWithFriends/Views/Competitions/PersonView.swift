@@ -211,9 +211,13 @@ private struct DayChart: View {
                 bar(day.score, color: color)
                 if let yourScore = day.yourScore { bar(yourScore, color: FWFPalette.you) }
             }
-            Text(isToday ? String(localized: "Today") : day.date.formatted(.dateTime.weekday(.abbreviated)).startingWithCapital)
-                .fwfFont(.caption, weight: isToday ? .bold : .regular)
-                .foregroundStyle(isToday ? Color("Ink") : Color("InkSoft"))
+            ZStack {
+                // Keeps the line's height when a long "Today" shrinks to fit, so that every day's bars start at the same level
+                Text(verbatim: " ").fwfFont(.caption)
+                Text(isToday ? String(localized: "Today") : day.date.formatted(.dateTime.weekday(.abbreviated)).startingWithCapital)
+                    .fwfFont(.caption, weight: isToday ? .bold : .regular)
+                    .foregroundStyle(isToday ? Color("Ink") : Color("InkSoft"))
+            }
         }
         .foregroundStyle(Color("Ink"))
         .lineLimit(1)
