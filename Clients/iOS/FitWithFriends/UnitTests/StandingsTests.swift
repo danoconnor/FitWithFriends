@@ -8,7 +8,7 @@
 import XCTest
 @testable import Fit_with_Friends
 
-private func row(_ name: String, _ total: Double, today: Double = 0, last: String = "Lee") -> UserCompetitionPoints {
+private func row(_ name: String, _ total: Double, today: Double? = 0, last: String = "Lee") -> UserCompetitionPoints {
     UserCompetitionPoints(userId: "\(name)\(last)", firstName: name, lastName: last, total: total, today: today)
 }
 
@@ -50,6 +50,51 @@ final class StandingsTests: XCTestCase {
         // On the first day everyone starts level, so nobody passed anybody
         let firstDay = standings([row("Jordan", 200, today: 200), row("Alice", 100, today: 100)])
         XCTAssertEqual(firstDay.headlineGap?.changeText, "Lead grew 100 today")
+    }
+
+    func test_movingUpSeveralPlaces_saysHowMany() {
+        // Jordan started the day 6th of 6 and is now 3rd
+        let standings = standings([row("Alice", 900, today: 50), row("Marcus", 745, today: 60), row("Jordan", 700, today: 300),
+                                   row("Lucas", 684, today: 30), row("Sarah", 600, today: 20), row("James", 500, today: 10)])
+        XCTAssertEqual(standings.placesMovedToday, 3)
+        XCTAssertEqual(standings.placesMovedText, "Up 3 places today")
+        XCTAssertEqual(standings.nextAbove.flatMap { standings.gap(to: $0) }.flatMap { standings.neighborChangeText(for: $0) }, "Gap closed 240 today")
+        XCTAssertEqual(standings.nextBelow.flatMap { standings.gap(to: $0) }.flatMap { standings.neighborChangeText(for: $0) }, "Up 3 places today")
+    }
+
+    func test_movingDownSeveralPlaces_saysHowMany() {
+        // Jordan started the day 2nd. Ann was ahead all along, so the gap to her alone says nothing about the drop.
+        let standings = standings([row("Cat", 450, today: 200), row("Ben", 360, today: 100), row("Ann", 320, today: 5),
+                                   row("Jordan", 300, today: 0), row("Dee", 100, today: 0)])
+        XCTAssertEqual(standings.headlineGap?.changeText, "Gap grew 5 today")
+        XCTAssertEqual(standings.placesMovedText, "Down 2 places today")
+        XCTAssertEqual(standings.nextAbove.flatMap { standings.gap(to: $0) }.flatMap { standings.neighborChangeText(for: $0) }, "Down 2 places today")
+        XCTAssertNil(standings.nextBelow.flatMap { standings.gap(to: $0) }.flatMap { standings.neighborChangeText(for: $0) })
+    }
+
+    func test_movingOnePlaceOrNone_readsAsBefore() {
+        let passed = standings([row("Jordan", 500, today: 200), row("Alice", 450, today: 100)])
+        XCTAssertEqual(passed.placesMovedToday, 1)
+        XCTAssertNil(passed.placesMovedText)
+        XCTAssertEqual(passed.headlineGap.flatMap { passed.neighborChangeText(for: $0) }, "You passed Alice today")
+
+        XCTAssertEqual(standings(five).placesMovedToday, 0)
+        XCTAssertNil(standings(five).placesMovedText)
+    }
+
+    func test_placesMoved_unknownOnTheFirstDayOrWithoutTodaysPoints() {
+        let firstDay = standings([row("Alice", 300, today: 300), row("Marcus", 200, today: 200), row("Jordan", 100, today: 100)])
+        XCTAssertNil(firstDay.placesMovedToday)
+        XCTAssertNil(standings([row("Alice", 300, today: nil), row("Marcus", 200, today: 10), row("Jordan", 100, today: 10)]).placesMovedToday)
+    }
+
+    func test_placesMoved_tiesThisMorningStayTies() {
+        // All three had 100.1 this morning, which shared 1st place. Jordan is 3rd now.
+        let spread = standings([row("Alice", 100.1 + 30.3, today: 30.3), row("Marcus", 100.1 + 20.2, today: 20.2), row("Jordan", 100.1 + 0.7, today: 0.7)])
+        XCTAssertEqual(spread.placesMovedToday, -2)
+        // Level again in the evening: nobody moved
+        let level = standings([row("Alice", 100.1 + 0.7, today: 0.7), row("Marcus", 100.1 + 0.7, today: 0.7), row("Jordan", 100.1 + 0.7, today: 0.7)])
+        XCTAssertEqual(level.placesMovedToday, 0)
     }
 
     func test_ties_shareAPlaceAndTheNextOneIsSkipped() {

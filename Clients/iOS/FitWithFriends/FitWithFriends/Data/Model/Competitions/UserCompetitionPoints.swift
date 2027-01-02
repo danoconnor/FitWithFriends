@@ -27,7 +27,7 @@ public class UserCompetitionPoints: Identifiable, Codable, Comparable {
     }
 
     /// This init is used for testing and mock data. Production code will decode the entity from JSON
-    public init(userId: String = "user_id", firstName: String = "Test", lastName: String = "User", total: Double = 0, today: Double = 0) {
+    public init(userId: String = "user_id", firstName: String = "Test", lastName: String = "User", total: Double = 0, today: Double? = 0) {
         self.userId = userId
         self.firstName = firstName
         self.lastName = lastName

@@ -199,6 +199,34 @@ struct Standings: Equatable {
         return nextBelow.flatMap { gap(to: $0) }
     }
 
+    /// How many places the user has moved since the day began: 3 is up three, -2 is down two.
+    /// Nil when that isn't known, and on the first day, when everyone started level.
+    var placesMovedToday: Int? {
+        guard let you, let yourToday = you.today, !racers.contains(where: { $0.today == nil }) else { return nil }
+        let scoresThisMorning = racers.map { $0.score - ($0.today ?? 0) }
+        // Taking today's points off can leave a tiny remainder, which mustn't break a tie
+        let tolerance = 0.001
+        guard scoresThisMorning.contains(where: { $0 > tolerance }) else { return nil }
+        let yourScoreThisMorning = you.score - yourToday
+        let placeThisMorning = 1 + scoresThisMorning.filter { $0 > yourScoreThisMorning + tolerance }.count
+        return placeThisMorning - you.place
+    }
+
+    /// "Up 3 places today" or "Down 2 places today". Nil for a smaller move, which the gaps to the
+    /// people next to the user already tell.
+    var placesMovedText: String? {
+        guard let moved = placesMovedToday, abs(moved) >= 2 else { return nil }
+        return "\(moved > 0 ? "Up" : "Down") \(abs(moved)) places today"
+    }
+
+    /// What today did, for the gap to the person ahead and the gap to the person behind when both show.
+    /// A move of several places goes with the people the user went past: behind them after moving up,
+    /// ahead of them after moving down.
+    func neighborChangeText(for gap: RaceGap) -> String? {
+        guard let placesMovedText, let moved = placesMovedToday else { return gap.changeText }
+        return (moved > 0) == (gap.direction == .behind) ? placesMovedText : gap.changeText
+    }
+
     /// The gap between the user and another person. Nil for the user, or when they aren't in the standings.
     func gap(to racer: Racer) -> RaceGap? {
         guard let you, !racer.isYou else { return nil }

@@ -133,14 +133,14 @@ struct HeroRaceCard: View {
             Text("Nobody has scored yet.").fwfFont(.detail)
         } else if footer == .bothNeighbors, let above, let below {
             HStack(alignment: .top, spacing: 12) {
-                neighbor(above)
+                neighbor(above, change: standings.neighborChangeText(for: above))
                 Rectangle().fill(.white.opacity(0.25)).frame(width: 1)
-                neighbor(below)
+                neighbor(below, change: standings.neighborChangeText(for: below))
             }
             .fixedSize(horizontal: false, vertical: true)
         } else if let gap = standings.headlineGap {
             if footer == .bothNeighbors {
-                neighbor(gap)
+                neighbor(gap, change: standings.placesMovedText ?? gap.changeText)
             } else {
                 oneLine(gap)
             }
@@ -148,20 +148,23 @@ struct HeroRaceCard: View {
     }
 
     private func oneLine(_ gap: RaceGap) -> some View {
-        let change = gap.changeText.map { text in
+        let change: String?
+        if standings.placesMovedText == nil, gap.change == .passed, gap.direction == .ahead {
             // Names keep their capital: "gap grew 24 today", but "Marcus passed you today"
-            gap.change == .passed && gap.direction == .ahead ? " · \(text)" : " · \(text.prefix(1).lowercased() + text.dropFirst())"
+            change = gap.changeText
+        } else {
+            change = (standings.placesMovedText ?? gap.changeText).map { $0.prefix(1).lowercased() + $0.dropFirst() }
         }
-        return (Text(gap.title).fontWeight(.semibold) + Text(change ?? ""))
+        return (Text(gap.title).fontWeight(.semibold) + Text(change.map { " · \($0)" } ?? ""))
             .fwfFont(.detail)
             .lineLimit(2)
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func neighbor(_ gap: RaceGap) -> some View {
+    private func neighbor(_ gap: RaceGap, change: String?) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(gap.title).fwfFont(.detail, weight: .semibold)
-            if let change = gap.changeText {
+            if let change {
                 Text(change).fwfFont(.caption)
             }
         }
