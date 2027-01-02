@@ -318,26 +318,24 @@ router.post('/leave', function (req, res) {
                 return;
             }
 
-            CompetitionQueries.deleteUserFromCompetition({ userId: convertUserIdToBuffer(targetUserId), competitionId })
-                .then(_result => {
-                    if (isUserSelf) {
-                        res.sendStatus(200);
-                        return;
-                    }
-
-                    // If the admin removed another user, then we need to change the competition access token
-                    // so the removed user cannot rejoin the competition
-                    const newAccessToken = cryptoHelpers.getRandomToken();
-                    CompetitionQueries.updateCompetitionAccessToken({ competitionId, newAccessToken })
-                        .then(_updateResult => {
+            // If the admin removes another user, the competition access token has to change so the removed
+            // user cannot rejoin. It changes first: if it can't, nobody has been removed yet and the admin
+            // can try again, instead of having removed someone whose invite link still works.
+            const invalidateInviteLinks = isUserSelf
+                ? Promise.resolve()
+                : CompetitionQueries.updateCompetitionAccessToken({ competitionId, newAccessToken: cryptoHelpers.getRandomToken() });
+            invalidateInviteLinks
+                .then(() => {
+                    CompetitionQueries.deleteUserFromCompetition({ userId: convertUserIdToBuffer(targetUserId), competitionId })
+                        .then(_result => {
                             res.sendStatus(200);
                         })
                         .catch(error => {
-                            handleError(error, 500, 'Failed to update competition token after removing user', res);
+                            handleError(error, 500, 'Error removing user from competition', res);
                         });
                 })
                 .catch(error => {
-                    handleError(error, 500, 'Error removing user from competition', res);
+                    handleError(error, 500, 'Failed to update competition token before removing user', res);
                 });
         })
         .catch(error => {
@@ -606,7 +604,10 @@ router.get('/:competitionId/userDetails/:userId', function (req, res) {
         });
 });
 
-// Returns a description of the competition containing the name, dates, and number of members of the competition
+// The most people to name in the description of a competition
+const maxMembersInDescription = 10;
+
+// Returns a description of the competition containing the name, dates, scoring rules, and who is in it
 // The user does not need to be a member of the competition to get this info but they do need to have the competition access token
 // Expects a competitionId and competitionAccessToken in the request body
 router.post('/description', function (req, res) {
@@ -618,39 +619,57 @@ router.post('/description', function (req, res) {
         return;
     }
 
-    Promise.all([
-        CompetitionQueries.getNumUsersInCompetition({ competitionId }),
-        CompetitionQueries.getCompetitionDescriptionDetails({ competitionId, competitionAccessToken: competitionToken })
-    ])
-        .then(([usersCompetitionsResult, competitionsResult]) => {
-            if (!usersCompetitionsResult.length || !competitionsResult.length) {
+    // The token decides whether the caller may see anything, so check it before looking up the rest
+    CompetitionQueries.getCompetitionDescriptionDetails({ competitionId, competitionAccessToken: competitionToken })
+        .then(descriptionResult => {
+            if (!descriptionResult.length) {
                 handleError(null, 404, 'Could not find competition info', res);
                 return;
             }
 
-            const competitionInfo = competitionsResult[0];
-            const numMembers = usersCompetitionsResult[0].count;
+            const adminUserIdBuffer = descriptionResult[0].admin_user_id;
+            const adminUserId = convertBufferToUserId(adminUserIdBuffer);
+            return Promise.all([
+                CompetitionQueries.getCompetition({ competitionId }),
+                UserQueries.getUsersInCompetition({ competitionId }),
+                UserQueries.getUserName({ userId: adminUserIdBuffer })
+            ])
+                .then(([competitionsResult, members, adminNameResult]) => {
+                    if (!competitionsResult.length || !members.length) {
+                        handleError(null, 404, 'Could not find competition info', res);
+                        return;
+                    }
 
-            // Find the display name of the competition admin so we can include it in the response
-            UserQueries.getUserName({ userId: competitionInfo.admin_user_id })
-                .then(adminNameResult => {
                     if (!adminNameResult.length) {
                         handleError(null, 500, 'Unexpected failure when looking up admin user info', res);
                         return;
                     }
 
-                    const adminName = adminNameResult[0].first_name + ' ' + adminNameResult[0].last_name;
+                    const competitionInfo = competitionsResult[0];
+                    // The admin comes first, since they usually sent the invite. The rest are in
+                    // alphabetical order, so the list is the same each time.
+                    const sortedMembers = members
+                        .map(member => ({
+                            userId: member.userId,
+                            firstName: member.first_name,
+                            lastName: member.last_name ?? ''
+                        }))
+                        .sort((a, b) =>
+                            Number(b.userId === adminUserId) - Number(a.userId === adminUserId)
+                            || a.firstName.localeCompare(b.firstName)
+                            || a.lastName.localeCompare(b.lastName)
+                            || a.userId.localeCompare(b.userId));
 
                     res.json({
                         'competitionName': competitionInfo.display_name,
                         'competitionStart': competitionInfo.start_date,
                         'competitionEnd': competitionInfo.end_date,
-                        'numMembers': numMembers,
-                        'adminName': adminName
+                        'numMembers': members.length,
+                        'adminName': adminNameResult[0].first_name + ' ' + adminNameResult[0].last_name,
+                        'adminUserId': adminUserId,
+                        'scoringRules': competitionInfo.scoring_rules ?? { kind: 'rings' },
+                        'members': sortedMembers.slice(0, maxMembersInDescription)
                     });
-                })
-                .catch(error => {
-                    handleError(error, 500, 'Error getting admin user details', res);
                 });
         })
         .catch(error => {
