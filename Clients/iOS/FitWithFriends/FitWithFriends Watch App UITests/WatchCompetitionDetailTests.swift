@@ -70,8 +70,12 @@ final class WatchCompetitionDetailTests: WatchUITestBase {
         XCTAssertTrue(row("Alice").waitForExistence(timeout: 10))
         row("Alice").tap()
 
-        XCTAssertTrue(app.staticTexts["Yesterday"].waitForExistence(timeout: 15)
-                      || app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Yesterday'")).firstMatch.exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'today'")).firstMatch.waitForExistence(timeout: 15))
+
+        // The other days start below the edge of the smallest watch
+        let yesterday = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Yesterday'")).firstMatch
+        for _ in 0..<3 where !yesterday.waitForExistence(timeout: 2) { app.swipeUp() }
+        XCTAssertTrue(yesterday.exists)
         takeScreenshot(name: "Watch_Person")
     }
 

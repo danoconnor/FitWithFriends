@@ -50,7 +50,9 @@ public class CreateCompetitionViewModel: ObservableObject {
     static let maxDaysAfterStart = 30
     static let moveFloorRange = 100.0 ... 1200.0
     static let exerciseFloorRange = 10.0 ... 60.0
-    static let standFloorRange = 6.0 ... 12.0
+    /// Goes past any goal Apple suggests, so the Stand ring can stay in but count for less:
+    /// standing 12 hours with a floor of 24 is worth 50 points.
+    static let standFloorRange = 6.0 ... 24.0
     static let dailyLimitStep = 50
     static let minDailyLimit = 100
 
@@ -78,7 +80,7 @@ public class CreateCompetitionViewModel: ObservableObject {
     @Published var hasGoalFloor = false
     @Published var moveFloor = 500.0
     @Published var exerciseFloor = 30.0
-    @Published var standFloor = 10.0
+    @Published var standFloor = 12.0
     @Published var hasDailyLimit = false {
         didSet { if hasDailyLimit { dailyLimit = min(dailyLimit, maxDailyLimit) } }
     }

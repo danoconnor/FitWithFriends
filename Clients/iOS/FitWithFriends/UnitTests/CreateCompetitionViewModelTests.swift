@@ -136,7 +136,8 @@ final class CreateCompetitionViewModelTests: XCTestCase {
         XCTAssertEqual(rings, [.calories, .stand])
         XCTAssertEqual(minGoals?.floor(for: .calories), 650)
         XCTAssertNil(minGoals?.floor(for: .exercise))
-        XCTAssertEqual(minGoals?.floor(for: .stand), 10)
+        XCTAssertEqual(minGoals?.floor(for: .stand), 12)
+        XCTAssertEqual(CreateCompetitionViewModel.standFloorRange, 6 ... 24)
     }
 
     func test_workoutTypes() async {
