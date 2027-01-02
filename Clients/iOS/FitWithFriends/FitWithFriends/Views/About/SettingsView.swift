@@ -207,7 +207,7 @@ struct SettingsView: View {
 }
 
 extension Bundle {
-    /// "2.0.3 (142)"
+    /// "2.1.0 (142)"
     var versionWithBuild: String {
         let version = infoDictionary?["CFBundleShortVersionString"] as? String ?? "–"
         guard let build = infoDictionary?["CFBundleVersion"] as? String else { return version }
