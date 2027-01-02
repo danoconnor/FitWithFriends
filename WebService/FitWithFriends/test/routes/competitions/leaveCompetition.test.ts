@@ -270,3 +270,22 @@ test('Leave competition: missing access token', async () => {
     // The auth middleware treats the missing access token as a bad request
     expect({ status: response.status, body: response.data }).toEqual(expect.objectContaining({ status: 400 }));
 });
+
+test('Leave competition: removed user cannot rejoin with the old invite', async () => {
+    const adminToken = await AuthUtilities.getAccessTokenForUser(adminTestUserId);
+    const removal = await RequestUtilities.makePostRequest('competitions/leave', {
+            competitionId: testCompetitionInfo.competitionId,
+            userId: secondUserId
+        }, adminToken);
+    expect({ status: removal.status, body: removal.data }).toEqual(expect.objectContaining({ status: 200 }));
+
+    const removedUserToken = await AuthUtilities.getAccessTokenForUser(secondUserId);
+    const rejoin = await RequestUtilities.makePostRequest('competitions/join', {
+            competitionId: testCompetitionInfo.competitionId,
+            accessToken: testCompetitionInfo.accessToken
+        }, removedUserToken);
+    expect({ status: rejoin.status, body: rejoin.data }).toEqual(expect.objectContaining({ status: 404 }));
+
+    const competitionUsers = await TestSQL.getUsersInCompetition({ competitionId: testCompetitionInfo.competitionId });
+    expect(competitionUsers.map(user => convertBufferToUserId(user.user_id))).toEqual([adminTestUserId]);
+});

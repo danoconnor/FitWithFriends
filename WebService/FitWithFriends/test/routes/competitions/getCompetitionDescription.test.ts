@@ -311,3 +311,51 @@ test('Get competition detail: missing competitionAccessToken', async () => {
     // Expect a 400 error because the competitionAccessToken is missing
     expect({ status: response.status, body: response.data }).toEqual(expect.objectContaining({ status: 400 }));
 });
+
+test('Get competition detail: says who is in it and how it is scored', async () => {
+    const now = new Date();
+    const competitionAccessToken = 'CompetitionsTestToken';
+    const competitionId = crypto.randomUUID();
+    await TestSQL.createCompetition({
+        adminUserId: convertUserIdToBuffer(testUserId),
+        displayName: 'Test Competition',
+        startDate: now,
+        endDate: new Date(now.getTime() + 1000 * 60 * 60 * 24 * 7), // 7 days from now
+        competitionId,
+        accessToken: competitionAccessToken,
+        ianaTimezone: 'America/New_York',
+    });
+    competitionsToCleanup.push(competitionId);
+
+    // Names that sort before the admin's, so the order shows that the admin comes first
+    const otherUserIds: string[] = [];
+    for (let i = 0; i < 11; i++) {
+        const userId = Math.random().toString().slice(2, 12);
+        otherUserIds.push(userId);
+        await TestSQL.createUser({
+            userId: convertUserIdToBuffer(userId),
+            firstName: 'Member' + String(10 + i),
+            lastName: 'User',
+            maxActiveCompetitions: 10,
+            isPro: false,
+            createdDate: new Date()
+        });
+        usersToCleanup.push(userId);
+    }
+    for (const userId of [...otherUserIds].reverse().concat(testUserId)) {
+        await TestSQL.addUserToCompetition({ userId: convertUserIdToBuffer(userId), competitionId });
+    }
+
+    const accessToken = await AuthUtilities.getAccessTokenForUser(otherUserIds[0]);
+    const response = await RequestUtilities.makePostRequest(`competitions/description`, { competitionId, competitionAccessToken }, accessToken);
+
+    expect({ status: response.status, body: response.data }).toEqual(expect.objectContaining({ status: 200 }));
+    expect(response.data).toHaveProperty('adminUserId', testUserId);
+    expect(response.data).toHaveProperty('scoringRules', { kind: 'rings' });
+    // Everyone is counted, but only the first ten are named
+    expect(response.data).toHaveProperty('numMembers', 12);
+    expect(response.data.members).toHaveLength(10);
+    expect(response.data.members[0]).toEqual({ userId: testUserId, firstName: 'Test', lastName: 'User' });
+    expect(response.data.members.slice(1).map((member: { firstName: string }) => member.firstName))
+        .toEqual(['Member10', 'Member11', 'Member12', 'Member13', 'Member14', 'Member15', 'Member16', 'Member17', 'Member18']);
+});

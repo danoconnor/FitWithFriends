@@ -2,7 +2,7 @@
 import { validateAppleIdToken } from '../utilities/appleIdAuthenticationHelpers';
 import { handleError } from '../utilities/errorHelpers';
 import express from 'express';
-import { ICreateUserParams, createUser, deleteUser, updateUserTimezone } from '../sql/users.queries';
+import { ICreateUserParams, createUser, deleteUser, getUserName, updateUserTimezone } from '../sql/users.queries';
 import { convertUserIdToBuffer } from '../utilities/userHelpers';
 import { isValidTimeZone } from '../utilities/timezoneHelpers';
 import oauthServer from '../oauth/server';
@@ -98,6 +98,25 @@ router.post('/timezone', oauthServer.authenticate(), function (req, res) {
     updateUserTimezone({ userId: convertUserIdToBuffer(userId), preferredTimezone: timezone })
         .then(() => res.sendStatus(200))
         .catch((error: Error) => handleError(error, 500, 'Unexpected error while updating timezone', res));
+});
+
+// Returns the name of the currently authenticated user
+router.get('/me', oauthServer.authenticate(), function (req, res) {
+    const userId: string = res.locals.oauth.token.user.id;
+
+    getUserName({ userId: convertUserIdToBuffer(userId) })
+        .then(result => {
+            if (!result.length) {
+                handleError(null, 404, 'Could not find user', res);
+                return;
+            }
+
+            res.json({
+                'firstName': result[0].first_name,
+                'lastName': result[0].last_name ?? ''
+            });
+        })
+        .catch((error: Error) => handleError(error, 500, 'Unexpected error while getting user', res));
 });
 
 // Deletes the currently authenticated user's account and all associated data

@@ -240,3 +240,25 @@ describe('DELETE /users/me', () => {
         expect(user.length).toBe(1);
     });
 });
+
+test('get own name', async () => {
+    await TestSQL.createUser({
+        userId: convertUserIdToBuffer(expectedUserId),
+        firstName: 'Test',
+        lastName: 'User',
+        maxActiveCompetitions: 1,
+        isPro: false,
+        createdDate: new Date()
+    });
+
+    const accessToken = await AuthUtilities.getAccessTokenForUser(expectedUserId);
+    const response = await RequestUtilities.makeGetRequest('users/me', accessToken);
+
+    expect(response.status).toBe(200);
+    expect(response.data).toEqual({ firstName: 'Test', lastName: 'User' });
+});
+
+test('get own name requires signing in', async () => {
+    const response = await RequestUtilities.makeGetRequest('users/me');
+    expect(response.status).toBe(400);
+});
