@@ -173,7 +173,7 @@ struct LoggedInContentView: View {
             return sidebarSelection
         }
         let sections = HomepageViewModel.Sections(competitions: competitions)
-        return (sections.hero ?? sections.finished.first)?.competitionId
+        return (sections.cards.first ?? sections.finished.first)?.competitionId
     }
 
     /// Opens a competition from anywhere: as the selected one beside the list, and as a page on

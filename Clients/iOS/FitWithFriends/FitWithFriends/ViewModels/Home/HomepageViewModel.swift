@@ -140,24 +140,21 @@ public class HomepageViewModel: ObservableObject {
 
     /// Competitions by where they go on the home screen, in the order they're shown.
     struct Sections {
-        /// The blue card: the active competition that ends soonest, or without one, the next to start.
-        var hero: CompetitionOverview?
-        var otherActive: [CompetitionOverview] = []
-        var upcoming: [CompetitionOverview] = []
-        var finished: [CompetitionOverview] = []
+        /// The blue cards: every active competition, with the one that ends soonest on top. When
+        /// nothing is active, the next one to start.
+        var cards: [CompetitionOverview]
+        var upcoming: [CompetitionOverview]
+        var finished: [CompetitionOverview]
 
         init(competitions: [CompetitionOverview]) {
             let sorted = competitions.sorted()
-            var active = sorted.filter { $0.bucket == .active }
+            cards = sorted.filter { $0.bucket == .active }
             upcoming = sorted.filter { $0.bucket == .upcoming }
             finished = sorted.filter { $0.bucket == .completed }
 
-            if !active.isEmpty {
-                hero = active.removeFirst()
-            } else if !upcoming.isEmpty {
-                hero = upcoming.removeFirst()
+            if cards.isEmpty, !upcoming.isEmpty {
+                cards = [upcoming.removeFirst()]
             }
-            otherActive = active
         }
     }
 

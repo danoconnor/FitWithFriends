@@ -745,7 +745,7 @@ private struct FWFFooterModifier<Footer: View>: ViewModifier {
     let standings = Standings(results: results, currentUserId: "user2", unit: .points)
     VStack(spacing: 20) {
         RaceLineView(line: RaceLine(standings: standings)).padding(20).fwfBlueCard()
-        RaceLineView(line: RaceLine(standings: standings, detail: .compact), style: .small).fwfCard()
+        RaceLineView(line: RaceLine(standings: standings), style: .wideHero).padding(20).fwfBlueCard()
     }
     .padding(20)
 }

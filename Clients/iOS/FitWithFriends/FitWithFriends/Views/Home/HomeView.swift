@@ -2,8 +2,8 @@
 //  HomeView.swift
 //  FitWithFriends
 //
-//  What's on the home screen: the race that ends soonest, the other ones, today's rings, and what
-//  is coming up, finished or open to anyone.
+//  What's on the home screen: the races that are going on, today's rings, and what is coming up,
+//  finished or open to anyone.
 //
 
 import SwiftUI
@@ -12,7 +12,7 @@ struct HomeView: View {
     enum Arrangement {
         /// Everything in one column.
         case single
-        /// An upright iPad: the race across the top, two columns under it.
+        /// An upright iPad: the races across the top, two columns under them.
         case columns
         /// A wide iPad: a list beside the open competition.
         case sidebar(selection: UUID?)
@@ -150,11 +150,10 @@ struct HomeView: View {
     private func content(_ sections: HomepageViewModel.Sections) -> some View {
         switch arrangement {
         case .single:
-            heroCard(sections)
-            otherActiveCards(sections)
+            raceCards(sections)
             ringsCard
             // With one race on screen, everything else fits in one list
-            if sections.otherActive.isEmpty, !sections.upcoming.isEmpty, !sections.finished.isEmpty {
+            if sections.cards.count < 2, !sections.upcoming.isEmpty, !sections.finished.isEmpty {
                 FWFSectionHeader("Your other competitions") { seeAllButton(sections) }
                 FWFGroup {
                     upcomingRows(sections)
@@ -166,11 +165,10 @@ struct HomeView: View {
             }
             publicSection
         case .columns:
-            heroCard(sections, isWide: true)
+            raceCards(sections, isWide: true)
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 14) {
                     ringsCard
-                    otherActiveCards(sections)
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity)
@@ -183,9 +181,9 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity)
             }
         case let .sidebar(selection):
-            let active = [sections.hero].compactMap { $0 }.filter { $0.bucket == .active } + sections.otherActive
-            let upcoming = [sections.hero].compactMap { $0 }.filter { $0.bucket == .upcoming } + sections.upcoming
-            if sections.hero == nil { startCard }
+            let active = sections.cards.filter { $0.bucket == .active }
+            let upcoming = sections.cards.filter { $0.bucket == .upcoming } + sections.upcoming
+            if sections.cards.isEmpty { startCard }
             ForEach(active) { competition in
                 Button { onOpenCompetition(competition.competitionId) } label: {
                     SidebarRaceRow(competition: competition, userId: userId, isSelected: competition.competitionId == selection)
@@ -203,38 +201,24 @@ struct HomeView: View {
     }
 
     @ViewBuilder
-    private func heroCard(_ sections: HomepageViewModel.Sections, isWide: Bool = false) -> some View {
-        if let hero = sections.hero {
-            Button { onOpenCompetition(hero.competitionId) } label: {
-                if hero.bucket == .active {
-                    HeroRaceCard(competition: hero,
+    private func raceCards(_ sections: HomepageViewModel.Sections, isWide: Bool = false) -> some View {
+        if sections.cards.isEmpty { startCard }
+        ForEach(sections.cards) { competition in
+            Button { onOpenCompetition(competition.competitionId) } label: {
+                if competition.bucket == .active {
+                    HeroRaceCard(competition: competition,
                                  userId: userId,
                                  footer: isWide ? .bothNeighbors : .nextPerson,
                                  isWide: isWide)
                 } else {
-                    UpcomingRaceCard(competition: hero, userId: userId, isWide: isWide)
+                    UpcomingRaceCard(competition: competition, userId: userId, isWide: isWide)
                 }
-            }
-            .buttonStyle(FWFPressableStyle())
-            .matchedTransitionSource(id: hero.competitionId, in: zoomNamespace) { source in
-                source.clipShape(.rect(cornerRadius: 24, style: .continuous))
-            }
-            .accessibilityIdentifier("heroCompetitionCard")
-        } else {
-            startCard
-        }
-    }
-
-    private func otherActiveCards(_ sections: HomepageViewModel.Sections) -> some View {
-        ForEach(sections.otherActive) { competition in
-            Button { onOpenCompetition(competition.competitionId) } label: {
-                CompactRaceCard(competition: competition, userId: userId)
             }
             .buttonStyle(FWFPressableStyle())
             .matchedTransitionSource(id: competition.competitionId, in: zoomNamespace) { source in
                 source.clipShape(.rect(cornerRadius: 24, style: .continuous))
             }
-            .accessibilityIdentifier("activeCompetitionCard")
+            .accessibilityIdentifier("heroCompetitionCard")
         }
     }
 
@@ -257,7 +241,7 @@ struct HomeView: View {
     @ViewBuilder
     private func seeAllButton(_ sections: HomepageViewModel.Sections) -> some View {
         if sections.finished.count > Self.finishedLimit {
-            FWFTextButton(sections.otherActive.isEmpty && !sections.upcoming.isEmpty
+            FWFTextButton(sections.cards.count < 2 && !sections.upcoming.isEmpty
                           ? "All \(sections.finished.count) finished"
                           : "See all \(sections.finished.count)") { navigation.open(.finished) }
                 .accessibilityIdentifier("seeAllFinishedButton")

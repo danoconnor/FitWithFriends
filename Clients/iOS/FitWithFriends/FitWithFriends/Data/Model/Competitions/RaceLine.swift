@@ -12,8 +12,6 @@ struct RaceLine: Equatable {
     enum Detail: Equatable {
         /// Everyone's face, name and gap. In a big group only the people around the user and first place.
         case full
-        /// The user and the person they are chasing, or who is chasing them. Everyone else is a dot.
-        case compact
         /// The user, the next person up and first place. For the leader, whoever is second.
         case rivals
         /// The top of the standings, for someone who isn't in the competition.
@@ -69,8 +67,6 @@ struct RaceLine: Equatable {
         switch detail {
         case let .leaders(count):
             return Set(standings.racers.prefix(count).map(\.userId))
-        case .compact:
-            return Set([standings.you?.userId, standings.headlineGap?.racer.userId].compactMap { $0 })
         case .rivals:
             return Set([standings.you, standings.headlineGap?.racer, standings.leader].compactMap { $0?.userId })
         case .full:
