@@ -70,6 +70,14 @@ class WatchAuthenticationManager: IAuthenticationManager, ObservableObject {
         } catch {
             Logger.traceError(message: "Watch: failed to refresh token", error: error)
             await MainActor.run {
+                guard error.meansSignInIsNoLongerValid else {
+                    // Probably no connection. Stay logged in: each request refreshes the expired
+                    // token itself, so the app picks up again once the server can be reached.
+                    self.loggedInUserId = token.userId
+                    self.loginState = .loggedIn
+                    return
+                }
+
                 self.loggedInUserId = nil
                 self.loginState = .notLoggedIn(error)
             }

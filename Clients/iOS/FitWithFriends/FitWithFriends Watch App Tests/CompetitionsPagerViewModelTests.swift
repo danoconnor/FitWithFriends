@@ -58,8 +58,8 @@ final class CompetitionsPagerViewModelTests: XCTestCase {
     }
 
     func test_loggedIn_withEmptyOverviews_afterDataReceived_showsNoCompetitions() {
-        // Assigning return_competitionOverviews after init sets isLoadingOverviews = false on
-        // the mock, which triggers the isLoadingOverviewsPublisher subscriber. Wait one main
+        // Assigning return_competitionOverviews after init sets overviewsLoadState = .loaded on
+        // the mock, which triggers the overviewsLoadStatePublisher subscriber. Wait one main
         // queue tick for the .receive(on: DispatchQueue.main) hop to deliver it.
         mockCompetitionManager.return_competitionOverviews = [:]
         let expectation = self.expectation(description: "hasReceivedData")
@@ -88,6 +88,49 @@ final class CompetitionsPagerViewModelTests: XCTestCase {
         } else {
             XCTFail("Expected .competitions, got \(viewModel.displayState)")
         }
+    }
+
+    /// Sets the mock's load state and waits for the view model to receive it.
+    private func deliverLoadState(_ state: OverviewsLoadState) {
+        mockCompetitionManager.overviewsLoadState = state
+        let expectation = self.expectation(description: "load state delivered")
+        DispatchQueue.main.async { expectation.fulfill() }
+        wait(for: [expectation], timeout: 1)
+    }
+
+    func test_loggedIn_loadFailedWithNothingToShow_showsLoadFailed() {
+        mockAuth.loginState = .loggedIn
+        deliverLoadState(.failed)
+        XCTAssertEqual(viewModel.displayState, .loadFailed)
+    }
+
+    func test_loggedIn_loadFailedWithEarlierOverviews_keepsShowingThem() {
+        let active = CompetitionOverview(
+            start: Date().addingTimeInterval(-86_400),
+            end: Date().addingTimeInterval(86_400 * 3)
+        )
+        mockAuth.loginState = .loggedIn
+        mockCompetitionManager.return_competitionOverviews = [active.competitionId: active]
+        deliverLoadState(.failed)
+        XCTAssertEqual(viewModel.displayState, .competitions([active]))
+    }
+
+    func test_loggedIn_retryAfterFailure_showsLoadingThenResult() {
+        mockAuth.loginState = .loggedIn
+        deliverLoadState(.failed)
+        XCTAssertEqual(viewModel.displayState, .loadFailed)
+
+        deliverLoadState(.loading)
+        XCTAssertEqual(viewModel.displayState, .loading)
+
+        deliverLoadState(.loaded)
+        XCTAssertEqual(viewModel.displayState, .noCompetitions)
+    }
+
+    func test_signedOut_loadFailed_stillShowsSignedOut() {
+        mockAuth.loginState = .notLoggedIn(nil)
+        deliverLoadState(.failed)
+        XCTAssertEqual(viewModel.displayState, .signedOut)
     }
 
     // MARK: - Sorting

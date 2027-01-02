@@ -63,5 +63,49 @@ final class WatchObjectGraphTests: XCTestCase {
         XCTAssertNil(authManager.loggedInUserId)
     }
 
+    /// Launches with an expired access token and returns the manager once refreshing it, which
+    /// fails with `error`, is done.
+    private func authManagerAfterFailedRefresh(error: Error) async -> WatchAuthenticationManager {
+        let tokenManager = MockTokenManager()
+        tokenManager.return_token = nil
+        tokenManager.return_cachedTokenError = .expired(token: Token(
+            accessToken: "expiredAccessToken",
+            accessTokenExpiry: Date(timeIntervalSinceNow: -3600),
+            refreshToken: "mockRefreshToken",
+            userId: "mockUser"
+        ))
+        let mockService = MockAuthenticationService()
+        mockService.return_getToken_error = error
+        let authManager = WatchAuthenticationManager(
+            tokenManager: tokenManager,
+            authenticationService: mockService
+        )
+
+        authManager.evaluateInitialLoginState()
+        XCTAssertEqual(authManager.loginState, .inProgress)
+
+        for await state in authManager.$loginState.values where state != .inProgress {
+            break
+        }
+        return authManager
+    }
+
+    @MainActor
+    func test_watchAuthenticationManager_expiredToken_withoutConnection_staysLoggedIn() async {
+        let authManager = await authManagerAfterFailedRefresh(error: URLError(.notConnectedToInternet))
+
+        XCTAssertEqual(authManager.loginState, .loggedIn)
+        XCTAssertEqual(authManager.loggedInUserId, "mockUser")
+    }
+
+    @MainActor
+    func test_watchAuthenticationManager_expiredToken_rejectedByServer_needsSignIn() async {
+        let error = HttpError.clientError(code: 400, details: nil)
+        let authManager = await authManagerAfterFailedRefresh(error: error)
+
+        XCTAssertEqual(authManager.loginState, .notLoggedIn(error))
+        XCTAssertNil(authManager.loggedInUserId)
+    }
+
     // beginLogin is not available on watchOS — the protocol method is guarded with #if !os(watchOS)
 }

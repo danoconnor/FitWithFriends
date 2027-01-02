@@ -17,8 +17,8 @@ public class CompetitionManager: ICompetitionManager, ObservableObject {
     @Published private(set) var competitionOverviews: [UUID: CompetitionOverview]
     var competitionOverviewsPublisher: Published<[UUID: CompetitionOverview]>.Publisher { $competitionOverviews }
 
-    @Published private(set) var isLoadingOverviews: Bool = true
-    var isLoadingOverviewsPublisher: Published<Bool>.Publisher { $isLoadingOverviews }
+    @Published private(set) var overviewsLoadState: OverviewsLoadState = .loading
+    var overviewsLoadStatePublisher: Published<OverviewsLoadState>.Publisher { $overviewsLoadState }
 
     @Published private(set) var publicCompetitions: [PublicCompetition] = []
     var publicCompetitionsPublisher: Published<[PublicCompetition]>.Publisher { $publicCompetitions }
@@ -39,9 +39,28 @@ public class CompetitionManager: ICompetitionManager, ObservableObject {
                     await self.refreshCompetitionOverviews()
                     await self.refreshPublicCompetitions()
                 }
+            case .notLoggedIn:
+                self?.clearCompetitions()
             default:
                 break
             }
+        }
+    }
+
+    /// Goes back to the state before the first load, so the next person to sign in doesn't see
+    /// the last person's competitions, or "no competitions" before theirs have loaded.
+    private func clearCompetitions() {
+        let clear = { [weak self] in
+            guard let self else { return }
+            self.competitionOverviews = [:]
+            self.publicCompetitions = []
+            self.overviewsLoadState = .loading
+        }
+
+        if Thread.isMainThread {
+            clear()
+        } else {
+            DispatchQueue.main.async(execute: clear)
         }
     }
 
@@ -73,13 +92,24 @@ public class CompetitionManager: ICompetitionManager, ObservableObject {
 
         Logger.traceInfo(message: "Starting competition overview refresh")
 
+        await MainActor.run {
+            // Retrying after a failure with nothing to show, so go back to showing progress
+            if self.overviewsLoadState == .failed, self.competitionOverviews.isEmpty {
+                self.overviewsLoadState = .loading
+            }
+        }
+
         // Get the competitions that the user is a part of, then fetch the overviews for those competitions
         let competitionIds: [UUID]
         do {
             competitionIds = try await competitionService.getUsersCompetitions(userId: loggedInUserId)
         } catch {
             Logger.traceError(message: "Failed to fetch competitions for user \(loggedInUserId)", error: error)
-            await MainActor.run { self.isLoadingOverviews = false }
+            await MainActor.run {
+                // Ignore the result if the user logged out in the meantime
+                guard self.authenticationManager.loggedInUserId == loggedInUserId else { return }
+                self.overviewsLoadState = .failed
+            }
             return
         }
 
@@ -106,8 +136,21 @@ public class CompetitionManager: ICompetitionManager, ObservableObject {
         }
 
         await MainActor.run {
-            self.competitionOverviews = refreshedData
-            self.isLoadingOverviews = false
+            // Ignore the result if the user logged out in the meantime
+            guard self.authenticationManager.loggedInUserId == loggedInUserId else { return }
+
+            // If a competition couldn't be refreshed, keep showing what we last knew about it
+            var overviews = refreshedData
+            for competitionId in competitionIds where overviews[competitionId] == nil {
+                overviews[competitionId] = self.competitionOverviews[competitionId]
+            }
+
+            // The user is in some competitions but none of them loaded, which isn't the same
+            // as having no competitions
+            let allFailed = refreshedData.isEmpty && !competitionIds.isEmpty
+
+            self.competitionOverviews = overviews
+            self.overviewsLoadState = allFailed ? .failed : .loaded
         }
 
         await refreshPublicCompetitions()

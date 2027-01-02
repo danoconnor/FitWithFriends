@@ -72,6 +72,15 @@ public class AuthenticationManager: IAuthenticationManager, ObservableObject {
             phoneWatchSessionManager?.sendToken(token)
         } catch {
             Logger.traceError(message: "Could not refresh token", error: error)
+
+            guard error.meansSignInIsNoLongerValid else {
+                // Probably no connection. Stay logged in: each request refreshes the expired
+                // token itself, so the app picks up again once the server can be reached.
+                loggedInUserId = token.userId
+                loginState = .loggedIn
+                return
+            }
+
             loggedInUserId = nil
             loginState = .notLoggedIn(error)
         }

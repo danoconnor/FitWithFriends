@@ -10,6 +10,7 @@ import Foundation
 public class MockAuthenticationService: IAuthenticationService {
     public var param_getToken_token: Token?
     public var return_getToken: Token?
+    public var return_getToken_error: Error?
     public var getTokenCallCount = 0
     public func getToken(token: Token) async throws -> Token {
         getTokenCallCount += 1
@@ -21,7 +22,7 @@ public class MockAuthenticationService: IAuthenticationService {
         if let retVal = return_getToken {
             return retVal
         } else {
-            throw HttpError.generic
+            throw return_getToken_error ?? HttpError.generic
         }
     }
     

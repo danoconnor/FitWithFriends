@@ -10,10 +10,13 @@ import Foundation
 public class MockCompetitionService: ICompetitionService {
     public var param_getUsersCompetitions_userId: String?
     public var return_getUsersCompetitions: [UUID]?
+    /// Runs while the request is in flight, before it returns or throws
+    public var during_getUsersCompetitions: (() -> Void)?
     public var getUsersCompetitionsCallCount = 0
     public func getUsersCompetitions(userId: String) async throws -> [UUID] {
         getUsersCompetitionsCallCount += 1
         param_getUsersCompetitions_userId = userId
+        during_getUsersCompetitions?()
 
         if let retVal = return_getUsersCompetitions {
             return retVal
@@ -24,12 +27,14 @@ public class MockCompetitionService: ICompetitionService {
     
     public var param_getCompetitionOverview_competitionId: UUID?
     public var return_getCompetitionOverview: CompetitionOverview?
+    /// Competitions whose overview request fails, whatever `return_getCompetitionOverview` is
+    public var failingCompetitionOverviewIds: Set<UUID> = []
     public var getCompetitionOverviewCallCount = 0
     public func getCompetitionOverview(competitionId: UUID) async throws -> CompetitionOverview {
         getCompetitionOverviewCallCount += 1
         param_getCompetitionOverview_competitionId = competitionId
 
-        if let retVal = return_getCompetitionOverview {
+        if !failingCompetitionOverviewIds.contains(competitionId), let retVal = return_getCompetitionOverview {
             return retVal
         } else {
             throw HttpError.generic

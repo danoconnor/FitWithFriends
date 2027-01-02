@@ -46,3 +46,17 @@ public enum HttpError: LocalizedError, CustomStringConvertible, ErrorWithDetails
         }
     }
 }
+
+extension Error {
+    /// Whether this error from refreshing an expired access token means the saved sign-in no
+    /// longer works and the user has to sign in again. Anything else (no connection, a timeout,
+    /// a server problem) says nothing about the sign-in, so it's worth keeping and trying later.
+    var meansSignInIsNoLongerValid: Bool {
+        if case let .clientError(code, _) = self as? HttpError {
+            return code == 400 || code == 401
+        }
+
+        // There's no refresh token to get a new access token with
+        return self is TokenError
+    }
+}

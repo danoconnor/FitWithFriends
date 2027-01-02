@@ -106,15 +106,18 @@ struct LoggedInContentView: View {
                         }
 
                         // Competitions section (Option C — focus + drawers)
-                        if homepageViewModel.isLoadingCompetitions {
+                        switch homepageViewModel.competitionsSection {
+                        case .loading:
                             ProgressView()
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 24)
                                 .fwfCard()
                                 .padding(.horizontal, 16)
-                        } else if let competitions = homepageViewModel.currentCompetitions, !competitions.isEmpty {
+                        case let .competitions(competitions):
                             competitionGroups(competitions)
-                        } else {
+                        case .loadFailed:
+                            competitionsLoadFailedState
+                        case .noCompetitions:
                             noCompetitionsEmptyState
                         }
 
@@ -380,6 +383,34 @@ struct LoggedInContentView: View {
         }
         .fwfCard()
         .padding(.horizontal, 16)
+    }
+
+    private var competitionsLoadFailedState: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "wifi.exclamationmark")
+                .font(.system(size: 48))
+                .foregroundStyle(Color("InkMute"))
+                .accessibilityHidden(true)
+
+            Text("Can't connect")
+                .fwfScaledFont(size: 17, weight: .semibold, relativeTo: .headline)
+                .foregroundStyle(Color("Ink"))
+
+            Text("We couldn't load your competitions. Check your connection and try again.")
+                .font(.subheadline)
+                .foregroundStyle(Color("InkSoft"))
+                .multilineTextAlignment(.center)
+
+            FWFPrimaryButton("Try again", icon: "arrow.clockwise") {
+                Task { await homepageViewModel.retryLoadingCompetitions() }
+            }
+            .accessibilityIdentifier("retryLoadingCompetitionsButton")
+            .padding(.top, 4)
+        }
+        .frame(maxWidth: .infinity)
+        .fwfCard()
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
     }
 
     private var noCompetitionsEmptyState: some View {

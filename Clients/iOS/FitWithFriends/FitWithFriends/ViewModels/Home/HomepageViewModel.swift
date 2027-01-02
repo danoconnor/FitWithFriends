@@ -21,7 +21,7 @@ public class HomepageViewModel: ObservableObject {
     @Published var loadedActivitySummary: Bool
     @Published var todayActivitySummary: ActivitySummary?
 
-    @Published private(set) var isLoadingCompetitions: Bool = true
+    @Published private var overviewsLoadState: OverviewsLoadState = .loading
     @Published var currentCompetitions: [CompetitionOverview]?
     @Published var publicCompetitions: [PublicCompetition]?
     @Published var isUserPro: Bool = false
@@ -55,13 +55,13 @@ public class HomepageViewModel: ObservableObject {
                     .sorted { $0 < $1 }
             }
 
-        // isLoadingOverviewsPublisher is @Published so it replays the current value to late
+        // overviewsLoadStatePublisher is @Published so it replays the current value to late
         // subscribers. If the fetch already completed before this ViewModel was created, the
-        // subscriber still gets `false` on the next main-queue tick — no stuck spinner.
-        loadingStateListener = competitionManager.isLoadingOverviewsPublisher
+        // subscriber still gets the result on the next main-queue tick — no stuck spinner.
+        loadingStateListener = competitionManager.overviewsLoadStatePublisher
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] isLoading in
-                if !isLoading { self?.isLoadingCompetitions = false }
+            .sink { [weak self] newValue in
+                self?.overviewsLoadState = newValue
             }
 
         publicCompetitionLoadListener = competitionManager.publicCompetitionsPublisher
@@ -98,6 +98,35 @@ public class HomepageViewModel: ObservableObject {
 
         await activitySummaryTask.value
         await competitionTask.value
+    }
+
+    /// What the competitions section of the home screen shows.
+    enum CompetitionsSection: Equatable {
+        case loading
+        case competitions([CompetitionOverview])
+        case loadFailed
+        case noCompetitions
+    }
+
+    var competitionsSection: CompetitionsSection {
+        // Competitions we already have stay on screen, even if the latest refresh failed
+        if let currentCompetitions, !currentCompetitions.isEmpty {
+            return .competitions(currentCompetitions)
+        }
+
+        switch overviewsLoadState {
+        case .loading:
+            return .loading
+        case .failed:
+            return .loadFailed
+        case .loaded:
+            return .noCompetitions
+        }
+    }
+
+    /// Loads the competitions again after a failure.
+    func retryLoadingCompetitions() async {
+        await competitionManager.refreshCompetitionOverviews()
     }
 
     func logout() {

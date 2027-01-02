@@ -14,7 +14,7 @@ public class MockCompetitionManager: ICompetitionManager {
     @Published var return_competitionOverviews: [UUID: CompetitionOverview] = [:] {
         didSet {
             guard initComplete else { return }
-            isLoadingOverviews = false
+            overviewsLoadState = .loaded
         }
     }
     public var competitionOverviews: [UUID : CompetitionOverview] {
@@ -23,10 +23,11 @@ public class MockCompetitionManager: ICompetitionManager {
 
     var competitionOverviewsPublisher: Published<[UUID : CompetitionOverview]>.Publisher { $return_competitionOverviews }
 
-    // Mirrors CompetitionManager.isLoadingOverviewsPublisher. Starts true; becomes false when
-    // return_competitionOverviews is set after init (simulating a real fetch completing).
-    @Published var isLoadingOverviews: Bool = true
-    var isLoadingOverviewsPublisher: Published<Bool>.Publisher { $isLoadingOverviews }
+    // Mirrors CompetitionManager.overviewsLoadStatePublisher. Starts as loading; becomes loaded
+    // when return_competitionOverviews is set after init (simulating a real fetch completing).
+    // Set it to failed to simulate a fetch that didn't go through.
+    @Published var overviewsLoadState: OverviewsLoadState = .loading
+    var overviewsLoadStatePublisher: Published<OverviewsLoadState>.Publisher { $overviewsLoadState }
 
     private var initComplete = false
 

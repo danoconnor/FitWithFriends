@@ -271,6 +271,69 @@ final class HomeRedesignViewModelTests: XCTestCase {
         XCTAssertEqual(stepsVM.scoringRuleChipLabel, "Daily steps")
     }
 
+    // MARK: - HomepageViewModel.competitionsSection
+
+    func test_competitionsSection_beforeFirstLoad_isLoading() async {
+        mockCompetitionManager.overviewsLoadState = .loading
+        let vm = makeHomepage()
+
+        await deliverPublishedValues()
+        XCTAssertEqual(vm.competitionsSection, .loading)
+    }
+
+    func test_competitionsSection_loadedWithNothing_isNoCompetitions() async {
+        mockCompetitionManager.overviewsLoadState = .loaded
+        let vm = makeHomepage()
+
+        await deliverPublishedValues()
+        XCTAssertEqual(vm.competitionsSection, .noCompetitions)
+    }
+
+    func test_competitionsSection_failedWithNothingToShow_isLoadFailed() async {
+        mockCompetitionManager.overviewsLoadState = .failed
+        let vm = makeHomepage()
+
+        await deliverPublishedValues()
+        XCTAssertEqual(vm.competitionsSection, .loadFailed)
+    }
+
+    func test_competitionsSection_failedWithEarlierCompetitions_keepsShowingThem() async {
+        let comp = makeCompetitionWithUser(userId: "test_user", firstName: "Jordan")
+        mockCompetitionManager.return_competitionOverviews = [comp.competitionId: comp]
+        mockCompetitionManager.overviewsLoadState = .failed
+        let vm = makeHomepage()
+
+        await deliverPublishedValues()
+        XCTAssertEqual(vm.competitionsSection, .competitions([comp]))
+    }
+
+    func test_competitionsSection_followsARetryThatWorks() async {
+        mockCompetitionManager.overviewsLoadState = .failed
+        let vm = makeHomepage()
+        await deliverPublishedValues()
+        XCTAssertEqual(vm.competitionsSection, .loadFailed)
+
+        await vm.retryLoadingCompetitions()
+        XCTAssertEqual(mockCompetitionManager.refreshCompetitionOverviewsCallCount, 1)
+
+        mockCompetitionManager.overviewsLoadState = .loading
+        await deliverPublishedValues()
+        XCTAssertEqual(vm.competitionsSection, .loading)
+
+        let comp = makeCompetitionWithUser(userId: "test_user", firstName: "Jordan")
+        mockCompetitionManager.return_competitionOverviews = [comp.competitionId: comp]
+        await deliverPublishedValues()
+        XCTAssertEqual(vm.competitionsSection, .competitions([comp]))
+    }
+
+    /// Waits for values already published to reach the view model, which receives them on a
+    /// later turn of the main queue.
+    private func deliverPublishedValues() async {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+    }
+
     // MARK: - HomepageViewModel.greetingTitle / greetingSubtitle
 
     func test_greetingTitle_includesFirstNameWhenKnown() {
