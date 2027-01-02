@@ -512,8 +512,15 @@ export function dateOnlyToUtcMidnight(value: Date | string): Date {
 /** Share of all bots that join any one public competition */
 export const BOT_ROSTER_FRACTION: [number, number] = [0.42, 0.86];
 
-/** Latest a bot joins, in hours after the competition is listed (the day before it starts) */
-export const BOT_MAX_JOIN_DELAY_HOURS = 96;
+/**
+ * How long before its start a weekly competition is listed, in hours: from midnight on Thursday
+ * in US Eastern to midnight UTC on Monday (an hour less in winter). See
+ * createWeeklyPublicCompetition in routes/admin.ts.
+ */
+export const LISTED_HOURS_BEFORE_START = 92;
+
+/** Latest a bot joins, in hours after the competition starts */
+export const BOT_MAX_JOIN_HOURS_AFTER_START = 72;
 
 /**
  * How many bots should be in the given public competition. Varies per competition and
@@ -539,9 +546,10 @@ export function getBotRoster(competitionId: string, botUserIds: string[], compet
     const ranked = [...botUserIds].sort((a, b) =>
         hashString(`roster|${competitionId}|${a}`) - hashString(`roster|${competitionId}|${b}`) || a.localeCompare(b));
 
-    // Weekly competitions are created the day before they start, so anchor joins there
-    const listedAt = competitionStartDate.getTime() - 24 * 60 * 60 * 1000;
     const hourMs = 60 * 60 * 1000;
+    const listedAt = competitionStartDate.getTime() - LISTED_HOURS_BEFORE_START * hourMs;
+    // Most have joined by a few hours after the start
+    const mostJoinedHours = LISTED_HOURS_BEFORE_START + 6;
 
     return ranked.slice(0, size).map(userId => {
         const rng = seededRng('join', competitionId, userId);
@@ -550,9 +558,9 @@ export function getBotRoster(competitionId: string, botUserIds: string[], compet
         if (roll < 0.35) {
             offsetHours = 0;                                    // joins when it is first listed
         } else if (roll < 0.83) {
-            offsetHours = uniform(rng, 0.5, 30);                // before or around the start
-        } else {
-            offsetHours = uniform(rng, 30, BOT_MAX_JOIN_DELAY_HOURS); // finds it a few days in
+            offsetHours = uniform(rng, 0.5, mostJoinedHours);   // before or around the start
+        } else {                                                // finds it a few days in
+            offsetHours = uniform(rng, mostJoinedHours, LISTED_HOURS_BEFORE_START + BOT_MAX_JOIN_HOURS_AFTER_START);
         }
         return { userId, joinAt: new Date(listedAt + offsetHours * hourMs) };
     });

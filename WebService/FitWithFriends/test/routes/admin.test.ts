@@ -627,7 +627,7 @@ describe('performDailyTasks - deleteExpiredRefreshTokens', () => {
 });
 
 describe('performDailyTasks - createWeeklyPublicCompetition', () => {
-    // Compute the upcoming Monday in UTC (same algorithm as the server's getNextMondayStartDate).
+    // Compute the upcoming Monday in UTC.
     // These are describe-scope constants so all tests in this block share the same reference dates.
     const setupNow = new Date();
     const setupDayOfWeek = setupNow.getUTCDay();
@@ -636,21 +636,12 @@ describe('performDailyTasks - createWeeklyPublicCompetition', () => {
     upcomingMondayUTC.setUTCDate(setupNow.getUTCDate() + setupDaysUntilMonday);
     upcomingMondayUTC.setUTCHours(0, 0, 0, 0);
 
-    // A Sunday at noon UTC — the server will see getUTCDay()===0 and compute upcomingMondayUTC.
-    const sundayNoonUTC = new Date(upcomingMondayUTC.getTime() - 12 * 60 * 60 * 1000);
+    // An instant relative to the start of the upcoming Monday in UTC
+    const fromMonday = (days: number, hours: number, minutes = 0) =>
+        new Date(upcomingMondayUTC.getTime() + ((days * 24 + hours) * 60 + minutes) * 60 * 1000);
 
-    // A past weekday (not Sun/Mon) at noon UTC — the server returns "Skipped: not Sunday or Monday".
-    // Must be in the past so deleteExpiredRefreshTokens doesn't delete tokens created by concurrent
-    // test files (those tokens expire ~1 day from now; starting 3 days back keeps us safely clear).
-    const pastWeekdayNoonUTC = (() => {
-        const d = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
-        d.setUTCHours(12, 0, 0, 0);
-        // Step back until we land on a day that is not Sunday (0) or Monday (1).
-        while (d.getUTCDay() === 0 || d.getUTCDay() === 1) {
-            d.setUTCDate(d.getUTCDate() - 1);
-        }
-        return d;
-    })();
+    // The server goes by the day in US Eastern, which is 4 or 5 hours behind UTC
+    const thursdayFirstRun = fromMonday(-4, 5, 17);   // 12:17am or 1:17am Eastern on Thursday
 
     // The Monday date as the pg library will return it to the test worker.
     // pg deserializes a PostgreSQL `date` column as local midnight, so we construct
@@ -671,9 +662,17 @@ describe('performDailyTasks - createWeeklyPublicCompetition', () => {
         await Promise.all(upcomingWeekComps.map(c => TestSQL.clearDataForCompetition({ competitionId: c.competition_id })));
     });
 
-    test('creates two weekly public competitions when none exist', async () => {
+    test.each([
+        ['just after midnight on Thursday', thursdayFirstRun],
+        ['on Friday', fromMonday(-3, 17)],
+        ['on Saturday', fromMonday(-2, 17)],
+        ['on Sunday', fromMonday(-1, 17)],
+        ['on Sunday evening, already Monday in UTC', fromMonday(0, 2)],
+        ['on Monday', fromMonday(0, 17)],
+        ['on Monday evening, already Tuesday in UTC', fromMonday(1, 2)],
+    ])('creates two public competitions for the coming Monday %s', async (_when, now) => {
         const response = await RequestUtilities.makeAdminPostRequest('admin/performDailyTasks', {
-            currentDate: sundayNoonUTC.toISOString()
+            currentDate: now.toISOString()
         });
         expect({ status: response.status, body: response.data }).toEqual(expect.objectContaining({ status: 200 }));
         expect(response.data.errors).toHaveLength(0);
@@ -700,21 +699,58 @@ describe('performDailyTasks - createWeeklyPublicCompetition', () => {
         expect(upcomingWeekComps[0].display_name).not.toBe(upcomingWeekComps[1].display_name);
     });
 
-    test('does not create a competition on weekdays', async () => {
+    // These use the week before, so they're in the past and deleteExpiredRefreshTokens doesn't
+    // delete tokens that other tests rely on.
+    test.each([
+        ['on Tuesday', fromMonday(-13, 17)],
+        ['on Wednesday', fromMonday(-12, 17)],
+        ['on Wednesday evening, already Thursday in UTC', fromMonday(-11, 2)],
+    ])('does not create a competition %s', async (_when, now) => {
+        const before = await CompetitionQueries.getPublicCompetitions({ activeState: CompetitionState.NotStartedOrActive });
+
         const response = await RequestUtilities.makeAdminPostRequest('admin/performDailyTasks', {
-            currentDate: pastWeekdayNoonUTC.toISOString()
+            currentDate: now.toISOString()
         });
         expect({ status: response.status, body: response.data }).toEqual(expect.objectContaining({ status: 200 }));
         expect(response.data.errors).toHaveLength(0);
-        expect(getTaskResult(response, 'createWeeklyPublicCompetition')).toBe('Skipped: not Sunday or Monday');
+        expect(getTaskResult(response, 'createWeeklyPublicCompetition')).toBe('Skipped: not Thursday through Monday');
 
-        const publicCompetitions = await CompetitionQueries.getPublicCompetitions({
-            activeState: CompetitionState.NotStartedOrActive
+        const after = await CompetitionQueries.getPublicCompetitions({ activeState: CompetitionState.NotStartedOrActive });
+        expect(after.map(c => c.competition_id).sort()).toEqual(before.map(c => c.competition_id).sort());
+    });
+
+    test('creates next week\'s competitions while this week\'s are still running, and only once', async () => {
+        const thisWeekId = crypto.randomUUID();
+        const lastMonday = new Date(expectedMonday);
+        lastMonday.setDate(expectedMonday.getDate() - 7);
+        await TestSQL.createPublicCompetition({
+            competitionId: thisWeekId,
+            displayName: 'This Week\'s Challenge',
+            startDate: lastMonday,
+            endDate: expectedMonday,
+            adminUserId: convertUserIdToBuffer(testUserId1),
+            accessToken: 'test-access-token',
+            ianaTimezone: 'UTC'
         });
-        const upcomingWeekComps = publicCompetitions.filter(c =>
-            new Date(c.start_date).getTime() >= expectedMonday.getTime()
-        );
-        expect(upcomingWeekComps.length).toBe(0);
+        competitionsToCleanup.push(thisWeekId);
+
+        const getNextWeekIds = async () => (await CompetitionQueries.getPublicCompetitions({ activeState: CompetitionState.NotStartedOrActive }))
+            .filter(c => new Date(c.start_date).getTime() === expectedMonday.getTime())
+            .map(c => c.competition_id)
+            .sort();
+
+        const thursday = await RequestUtilities.makeAdminPostRequest('admin/performDailyTasks', { currentDate: thursdayFirstRun.toISOString() });
+        const created = await getNextWeekIds();
+        competitionsToCleanup.push(...created);
+        expect(getTaskResult(thursday, 'createWeeklyPublicCompetition')).toMatch(/^Created 2 weekly competitions starting /);
+        expect(created).toHaveLength(2);
+
+        // The runs after that leave them alone
+        for (const now of [fromMonday(-4, 6, 17), fromMonday(-3, 17), fromMonday(0, 17)]) {
+            const response = await RequestUtilities.makeAdminPostRequest('admin/performDailyTasks', { currentDate: now.toISOString() });
+            expect(getTaskResult(response, 'createWeeklyPublicCompetition')).toBe('Skipped: competition for upcoming week already exists');
+        }
+        expect(await getNextWeekIds()).toEqual(created);
     });
 
     test('does not create a duplicate when a competition for the upcoming week already exists', async () => {
@@ -736,7 +772,7 @@ describe('performDailyTasks - createWeeklyPublicCompetition', () => {
         competitionsToCleanup.push(competitionId);
 
         const response = await RequestUtilities.makeAdminPostRequest('admin/performDailyTasks', {
-            currentDate: sundayNoonUTC.toISOString()
+            currentDate: thursdayFirstRun.toISOString()
         });
         expect({ status: response.status, body: response.data }).toEqual(expect.objectContaining({ status: 200 }));
         expect(response.data.errors).toHaveLength(0);
@@ -857,8 +893,8 @@ describe('createBotUsers', () => {
 
 describe('performDailyTasks - seedBotActivityData', () => {
     // Bots sleep at night, so pin "now" to set times of day on a recent past Wednesday (a past
-    // date keeps the other daily tasks from acting early, and a Wednesday keeps the Sunday/Monday
-    // weekly-competition task out of the way).
+    // date keeps the other daily tasks from acting early, and a Wednesday keeps the weekly
+    // competition task, which runs Thursday through Monday, out of the way).
     const wednesday = new Date();
     wednesday.setUTCHours(0, 0, 0, 0);
     wednesday.setUTCDate(wednesday.getUTCDate() - 2);
@@ -869,7 +905,7 @@ describe('performDailyTasks - seedBotActivityData', () => {
     const afternoonEastern = atUtc(20, 17);   // ~3:17pm Eastern
     const morningEastern = atUtc(15, 17);     // ~10:17am Eastern
     const nightEastern = atUtc(8, 17);        // ~3:17am Eastern
-    const lateEveningEastern = atUtc(28, 30); // ~11:30pm Eastern
+    const lateEveningEastern = atUtc(27, 30); // 10:30pm or 11:30pm Eastern, still Wednesday all year
     test('returns "No bot users found" when none exist', async () => {
         const response = await RequestUtilities.makeAdminPostRequest('admin/performDailyTasks', {});
         expect({ status: response.status, body: response.data }).toEqual(expect.objectContaining({ status: 200 }));
@@ -1092,7 +1128,7 @@ describe('performDailyTasks - comprehensive integration', () => {
 });
 
 describe('performDailyTasks - createWeeklyPublicCompetition - bot enrollment', () => {
-    // Re-derive the same Sunday/Monday reference dates used in the existing weekly competition tests
+    // Re-derive the same reference dates used in the existing weekly competition tests
     const setupNow = new Date();
     const setupDayOfWeek = setupNow.getUTCDay();
     const setupDaysUntilMonday = setupDayOfWeek === 1 ? 0 : (8 - setupDayOfWeek) % 7;
@@ -1100,6 +1136,8 @@ describe('performDailyTasks - createWeeklyPublicCompetition - bot enrollment', (
     upcomingMondayUTC.setUTCDate(setupNow.getUTCDate() + setupDaysUntilMonday);
     upcomingMondayUTC.setUTCHours(0, 0, 0, 0);
 
+    // 12:17am or 1:17am Eastern on Thursday, when the competitions are first listed
+    const thursdayFirstRun = new Date(upcomingMondayUTC.getTime() - (4 * 24 * 60 - (5 * 60 + 17)) * 60 * 1000);
     const sundayNoonUTC = new Date(upcomingMondayUTC.getTime() - 12 * 60 * 60 * 1000);
 
     const expectedMonday = new Date(
@@ -1140,7 +1178,7 @@ describe('performDailyTasks - createWeeklyPublicCompetition - bot enrollment', (
         usersToCleanup.push(botId1, botId2);
 
         const response = await RequestUtilities.makeAdminPostRequest('admin/performDailyTasks', {
-            currentDate: sundayNoonUTC.toISOString()
+            currentDate: thursdayFirstRun.toISOString()
         });
         expect({ status: response.status, body: response.data }).toEqual(expect.objectContaining({ status: 200 }));
         expect(response.data.errors).toHaveLength(0);
@@ -1158,16 +1196,16 @@ describe('performDailyTasks - createWeeklyPublicCompetition - bot enrollment', (
 
         // Each competition gets the bots on its own roster whose join time has come
         for (const competition of upcomingWeekComps) {
-            const expected = await expectedBotsInCompetition(competition.competition_id, sundayNoonUTC);
+            const expected = await expectedBotsInCompetition(competition.competition_id, thursdayFirstRun);
             expect(await botsInCompetition(competition.competition_id)).toEqual(expected);
         }
     });
 
     test('weekly competitions start with only part of a varied share of bots', async () => {
-        await createBots(30, 'Roster');
+        await createBots(60, 'Roster');
 
         const response = await RequestUtilities.makeAdminPostRequest('admin/performDailyTasks', {
-            currentDate: sundayNoonUTC.toISOString()
+            currentDate: thursdayFirstRun.toISOString()
         });
         expect(response.data.errors).toHaveLength(0);
 
@@ -1181,15 +1219,27 @@ describe('performDailyTasks - createWeeklyPublicCompetition - bot enrollment', (
         upcomingWeekComps.forEach(c => competitionsToCleanup.push(c.competition_id));
 
         const totalBots = (await UserQueries.getBotUsers()).length;
+        const joinedThursday = new Map<string, number>();
         for (const competition of upcomingWeekComps) {
             const rosterSize = getBotRosterSize(competition.competition_id, totalBots);
             expect(rosterSize).toBeLessThan(totalBots);
             expect(rosterSize % 5).not.toBe(0);
 
-            // On Sunday only part of the roster has joined; the rest join over the next few days
-            const joinedSunday = await botsInCompetition(competition.competition_id);
-            expect(joinedSunday.length).toBeGreaterThan(0);
-            expect(joinedSunday.length).toBeLessThan(rosterSize);
+            // On Thursday only part of the roster has joined; the rest join over the next few days
+            const joined = await botsInCompetition(competition.competition_id);
+            expect(joined.length).toBeGreaterThan(0);
+            expect(joined.length).toBeLessThan(rosterSize);
+            joinedThursday.set(competition.competition_id, joined.length);
+        }
+
+        // By Sunday, before the start, more have joined
+        await RequestUtilities.makeAdminPostRequest('admin/performDailyTasks', {
+            currentDate: sundayNoonUTC.toISOString()
+        });
+        for (const competition of upcomingWeekComps) {
+            const joined = await botsInCompetition(competition.competition_id);
+            expect(joined.length).toBeGreaterThan(joinedThursday.get(competition.competition_id)!);
+            expect(joined).toEqual(await expectedBotsInCompetition(competition.competition_id, sundayNoonUTC));
         }
     });
 });

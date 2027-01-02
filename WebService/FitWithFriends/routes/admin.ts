@@ -445,24 +445,24 @@ async function deleteExpiredRefreshTokens(now: Date): Promise<string> {
     return 'Deleted expired refresh tokens';
 }
 
-function getNextMondayStartDate(from: Date): Date {
-    const dayOfWeek = from.getUTCDay(); // 0=Sun, 1=Mon, ..., 6=Sat
-    const daysUntilMonday = dayOfWeek === 1 ? 0 : (8 - dayOfWeek) % 7;
-    const monday = new Date(from);
-    monday.setUTCDate(from.getUTCDate() + daysUntilMonday);
-    monday.setUTCHours(0, 0, 0, 0);
-    return monday;
-}
+/*
+    Creates the two public competitions for the week that starts on the coming Monday. They're
+    listed on Thursday, so people have a few days to find them. The days after that, up to and
+    including Monday, are a fallback in case the earlier runs failed.
 
+    The day of the week is the one in US Eastern, like bot activity. Going by UTC, the pair
+    would be listed on Wednesday evening, and the fallback would stop on Monday evening.
+*/
 async function createWeeklyPublicCompetition(now: Date): Promise<string> {
-    const dayOfWeek = now.getUTCDay();
+    const today = new Date(`${getEasternDateAndHour(now).dateStr}T00:00:00.000Z`);
+    const dayOfWeek = today.getUTCDay(); // 0=Sun, 1=Mon, ..., 6=Sat
 
-    // Only create on Sunday (preview day) or Monday (fallback if Sunday task failed)
-    if (dayOfWeek !== 0 && dayOfWeek !== 1) {
-        return 'Skipped: not Sunday or Monday';
+    if (dayOfWeek === 2 || dayOfWeek === 3) {
+        return 'Skipped: not Thursday through Monday';
     }
 
-    const upcomingMonday = getNextMondayStartDate(now);
+    const daysUntilMonday = (8 - dayOfWeek) % 7;
+    const upcomingMonday = new Date(today.getTime() + daysUntilMonday * 24 * 60 * 60 * 1000);
     // Use UTC date strings so pg does not apply a local-timezone offset when writing
     // to the DATE column (which has no time component).
     const startDateStr = upcomingMonday.toISOString().slice(0, 10);
