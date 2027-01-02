@@ -544,6 +544,7 @@ export interface IGetPendingCompetitionNotificationsResult {
   final_points: number | null;
   iana_timezone: string;
   preferred_timezone: string | null;
+  scoring_rules: Json | null;
   sent_complete_notification: boolean;
   sent_processing_notification: boolean;
   state: number;
@@ -556,7 +557,7 @@ export interface IGetPendingCompetitionNotificationsQuery {
   result: IGetPendingCompetitionNotificationsResult;
 }
 
-const getPendingCompetitionNotificationsIR: any = {"usedParamSet":{"finishedAfter":true,"processingState":true,"archivedState":true},"params":[{"name":"finishedAfter","required":true,"transform":{"type":"scalar"},"locs":[{"a":853,"b":867}]},{"name":"processingState","required":true,"transform":{"type":"scalar"},"locs":[{"a":919,"b":935}]},{"name":"archivedState","required":true,"transform":{"type":"scalar"},"locs":[{"a":1001,"b":1015}]}],"statement":"                                                                                                                                                                                                                                                                                                                                                                                                 \nSELECT\n    c.competition_id,\n    c.display_name,\n    c.iana_timezone,\n    c.state,\n    encode(uc.user_id::bytea, 'hex') AS \"user_id!\",\n    u.preferred_timezone,\n    uc.final_points,\n    uc.sent_processing_notification AS \"sent_processing_notification!\",\n    uc.sent_complete_notification AS \"sent_complete_notification!\"\nFROM competitions c\nJOIN users_competitions uc ON uc.competition_id = c.competition_id\nJOIN users u ON u.user_id = uc.user_id\nWHERE c.end_date >= :finishedAfter!\n  AND u.is_bot = false\n  AND (\n        (c.state = :processingState! AND uc.sent_processing_notification = false)\n     OR (c.state = :archivedState! AND uc.sent_complete_notification = false)\n  )"};
+const getPendingCompetitionNotificationsIR: any = {"usedParamSet":{"finishedAfter":true,"processingState":true,"archivedState":true},"params":[{"name":"finishedAfter","required":true,"transform":{"type":"scalar"},"locs":[{"a":874,"b":888}]},{"name":"processingState","required":true,"transform":{"type":"scalar"},"locs":[{"a":940,"b":956}]},{"name":"archivedState","required":true,"transform":{"type":"scalar"},"locs":[{"a":1022,"b":1036}]}],"statement":"                                                                                                                                                                                                                                                                                                                                                                                                 \nSELECT\n    c.competition_id,\n    c.display_name,\n    c.iana_timezone,\n    c.state,\n    c.scoring_rules,\n    encode(uc.user_id::bytea, 'hex') AS \"user_id!\",\n    u.preferred_timezone,\n    uc.final_points,\n    uc.sent_processing_notification AS \"sent_processing_notification!\",\n    uc.sent_complete_notification AS \"sent_complete_notification!\"\nFROM competitions c\nJOIN users_competitions uc ON uc.competition_id = c.competition_id\nJOIN users u ON u.user_id = uc.user_id\nWHERE c.end_date >= :finishedAfter!\n  AND u.is_bot = false\n  AND (\n        (c.state = :processingState! AND uc.sent_processing_notification = false)\n     OR (c.state = :archivedState! AND uc.sent_complete_notification = false)\n  )"};
 
 /**
  * Query generated from SQL:
@@ -567,6 +568,7 @@ const getPendingCompetitionNotificationsIR: any = {"usedParamSet":{"finishedAfte
  *     c.display_name,
  *     c.iana_timezone,
  *     c.state,
+ *     c.scoring_rules,
  *     encode(uc.user_id::bytea, 'hex') AS "user_id!",
  *     u.preferred_timezone,
  *     uc.final_points,

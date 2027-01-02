@@ -25,6 +25,7 @@ function makeMockStream(statusCode: number, body: string) {
 
 function makeMockSession(responses: Array<{ statusCode: number; body: string }>) {
     let call = 0;
+    const sentBodies: unknown[] = [];
     const sessionEmitter = new EventEmitter();
     return {
         destroyed: false,
@@ -32,15 +33,18 @@ function makeMockSession(responses: Array<{ statusCode: number; body: string }>)
         request: jest.fn().mockImplementation(() => {
             const r = responses[call] ?? responses[responses.length - 1];
             call++;
-            return makeMockStream(r.statusCode, r.body);
+            const stream = makeMockStream(r.statusCode, r.body);
+            stream.write.mockImplementation((sent: string) => { sentBodies.push(JSON.parse(sent)); });
+            return stream;
         }),
+        sentBodies,
         on: (event: string, handler: (...args: unknown[]) => void) => { sessionEmitter.on(event, handler); return sessionEmitter; },
     };
 }
 
 // --- test suite ---
 
-describe('apnsHelper - 403 InvalidProviderToken retry', () => {
+describe('apnsHelper', () => {
     const origEnv = process.env;
 
     beforeEach(() => {
@@ -176,5 +180,44 @@ describe('apnsHelper - 403 InvalidProviderToken retry', () => {
         expect(result.sent).toBe(1);
         expect(result.failed).toBe(0);
         expect(session.request).toHaveBeenCalledTimes(2);
+    });
+
+    test('sends the title and body alone when the app has no text of its own', async () => {
+        const session = makeMockSession([{ statusCode: 200, body: '' }]);
+        setupMocks(session);
+
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { sendPushNotifications } = require('../../utilities/apnsHelper') as typeof import('../../utilities/apnsHelper');
+        await sendPushNotifications([{ userId: 'user-1', title: '100% Effort', body: 'B' }]);
+
+        expect(session.sentBodies).toEqual([{ aps: { alert: { title: '100% Effort', body: 'B' } } }]);
+    });
+
+    test('names the app\'s texts and keeps percent signs in the English ones', async () => {
+        const session = makeMockSession([{ statusCode: 200, body: '' }]);
+        setupMocks(session);
+
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { sendPushNotifications } = require('../../utilities/apnsHelper') as typeof import('../../utilities/apnsHelper');
+        await sendPushNotifications([{
+            userId: 'user-1',
+            title: '100% Effort has ended',
+            body: '50% done',
+            localizedTitle: { key: 'ended', args: ['100% Effort'] },
+            localizedBody: { key: 'processing' }
+        }]);
+
+        expect(session.sentBodies).toEqual([{
+            aps: {
+                alert: {
+                    title: '100%%%% Effort has ended',
+                    body: '50% done',
+                    'title-loc-key': 'ended',
+                    'title-loc-args': ['100% Effort'],
+                    'loc-key': 'processing',
+                    'loc-args': []
+                }
+            }
+        }]);
     });
 });
