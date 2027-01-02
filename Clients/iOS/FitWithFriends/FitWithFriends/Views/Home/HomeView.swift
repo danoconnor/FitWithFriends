@@ -2,8 +2,8 @@
 //  HomeView.swift
 //  FitWithFriends
 //
-//  What's on the home screen: the race that ends soonest, the other ones, today's rings, and what
-//  is coming up, finished or open to anyone.
+//  What's on the home screen: the races that are going on, today's rings, and what is coming up,
+//  finished or open to anyone.
 //
 
 import SwiftUI
@@ -12,7 +12,7 @@ struct HomeView: View {
     enum Arrangement {
         /// Everything in one column.
         case single
-        /// An upright iPad: the race across the top, two columns under it.
+        /// An upright iPad: the races across the top, two columns under them.
         case columns
         /// A wide iPad: a list beside the open competition.
         case sidebar(selection: UUID?)
@@ -28,37 +28,41 @@ struct HomeView: View {
     let onJoinPublic: (PublicCompetition) -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// More finished competitions than this are behind "See all".
     private static let finishedLimit = 2
+    private static let ringsCardId = "todayRings"
 
     private var userId: String { viewModel.userId }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                header
-                notices
+        ScrollViewReader { scroller in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    header(scroller)
+                    notices
 
-                switch viewModel.competitionsSection {
-                case .loading:
-                    LoadingRaceCard()
-                    ringsCard
-                    FWFSectionHeader("Your other competitions")
-                    LoadingRows()
-                case .loadFailed:
-                    LoadFailedCard { Task { await viewModel.retryLoadingCompetitions() } }
-                    ringsCard
-                case .noCompetitions:
-                    content(HomepageViewModel.Sections(competitions: []))
-                case let .competitions(competitions):
-                    content(HomepageViewModel.Sections(competitions: competitions))
+                    switch viewModel.competitionsSection {
+                    case .loading:
+                        LoadingRaceCard()
+                        ringsCard
+                        FWFSectionHeader("Your other competitions")
+                        LoadingRows()
+                    case .loadFailed:
+                        LoadFailedCard { Task { await viewModel.retryLoadingCompetitions() } }
+                        ringsCard
+                    case .noCompetitions:
+                        content(HomepageViewModel.Sections(competitions: []))
+                    case let .competitions(competitions):
+                        content(HomepageViewModel.Sections(competitions: competitions))
+                    }
                 }
+                .padding(.horizontal, FWFMetrics.pageMargin)
+                .padding(.bottom, 32)
+                .frame(maxWidth: arrangement.maxWidth)
+                .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, FWFMetrics.pageMargin)
-            .padding(.bottom, 32)
-            .frame(maxWidth: arrangement.maxWidth)
-            .frame(maxWidth: .infinity)
         }
         .background(Color("Bg").ignoresSafeArea())
         // Keeps the clock readable when the page scrolls under it, since this page has no bar
@@ -69,8 +73,8 @@ struct HomeView: View {
 
     // MARK: - Header
 
-    private var header: some View {
-        HStack(spacing: 10) {
+    private func header(_ scroller: ScrollViewProxy) -> some View {
+        HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
                 if dynamicTypeSize.isAccessibilitySize {
                     Text(Date().fwfMonthDay).fwfFont(.body, weight: .semibold)
@@ -78,18 +82,16 @@ struct HomeView: View {
                     Text(viewModel.greetingSubtitle)
                         .fwfFont(.detail)
                         .foregroundStyle(Color("InkSoft"))
-                    Text(viewModel.greetingTitle)
-                        .fwfFont(.heading)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                    greeting
                 }
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
             .foregroundStyle(Color("Ink"))
+            .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("homeScreen")
-
-            Spacer(minLength: 0)
 
             Button {
                 navigation.updateState(sheet: .createCompetition, state: true)
@@ -104,19 +106,53 @@ struct HomeView: View {
             .accessibilityLabel("New competition")
             .accessibilityIdentifier("createCompetitionButton")
 
+            ringsButton(scroller)
+
             Button {
                 navigation.open(.settings)
             } label: {
-                ownFace
-                    .frame(width: 44, height: 44)
-                    .background(Circle().fill(Color("Surface")))
-                    .shadow(color: Color(rgb: 0x16181D, opacity: 0.09), radius: 2, y: 1)
+                ownFace.modifier(HeaderCircle())
             }
             .buttonStyle(FWFPressableStyle())
             .accessibilityLabel("Settings")
             .accessibilityIdentifier("SettingsMenuButton")
         }
         .padding(.top, 10)
+    }
+
+    /// The name goes when there's no room for it, such as a long one beside the buttons on a small phone.
+    private var greeting: some View {
+        ViewThatFits(in: .horizontal) {
+            Text(viewModel.greetingTitle).fwfFont(.heading)
+            Text(viewModel.greetingTitle).fwfScaledFont(size: 16, weight: .bold, design: .rounded, relativeTo: .title3)
+            Text(viewModel.salutation).fwfFont(.heading)
+        }
+        .accessibilityLabel(viewModel.greetingTitle)
+    }
+
+    /// Today's rings at a glance. Goes to their card, which can be a few competitions further down.
+    @ViewBuilder
+    private func ringsButton(_ scroller: ScrollViewProxy) -> some View {
+        if let activitySummary = viewModel.todayActivitySummary {
+            Button {
+                withAnimation(reduceMotion ? nil : .smooth) {
+                    // Just under the top, so the card doesn't touch the clock
+                    scroller.scrollTo(Self.ringsCardId, anchor: UnitPoint(x: 0.5, y: 0.02))
+                }
+            } label: {
+                ActivityRingView(activitySummary: activitySummary.hkActivitySummary)
+                    .frame(width: 36, height: 36)
+                    .allowsHitTesting(false)
+                    .modifier(HeaderCircle())
+            }
+            .buttonStyle(FWFPressableStyle())
+            .accessibilityLabel("Today's rings")
+            .accessibilityValue(viewModel.todayRingsProgress)
+            .accessibilityIdentifier("todayRingsButton")
+        } else if !viewModel.loadedActivitySummary {
+            // Keeps the other buttons where they are when the rings come in
+            Color.clear.modifier(HeaderCircle()).accessibilityHidden(true)
+        }
     }
 
     @ViewBuilder
@@ -150,11 +186,10 @@ struct HomeView: View {
     private func content(_ sections: HomepageViewModel.Sections) -> some View {
         switch arrangement {
         case .single:
-            heroCard(sections)
-            otherActiveCards(sections)
+            raceCards(sections)
             ringsCard
             // With one race on screen, everything else fits in one list
-            if sections.otherActive.isEmpty, !sections.upcoming.isEmpty, !sections.finished.isEmpty {
+            if sections.cards.count < 2, !sections.upcoming.isEmpty, !sections.finished.isEmpty {
                 FWFSectionHeader("Your other competitions") { seeAllButton(sections) }
                 FWFGroup {
                     upcomingRows(sections)
@@ -166,11 +201,10 @@ struct HomeView: View {
             }
             publicSection
         case .columns:
-            heroCard(sections, isWide: true)
+            raceCards(sections, isWide: true)
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 14) {
                     ringsCard
-                    otherActiveCards(sections)
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity)
@@ -183,9 +217,9 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity)
             }
         case let .sidebar(selection):
-            let active = [sections.hero].compactMap { $0 }.filter { $0.bucket == .active } + sections.otherActive
-            let upcoming = [sections.hero].compactMap { $0 }.filter { $0.bucket == .upcoming } + sections.upcoming
-            if sections.hero == nil { startCard }
+            let active = sections.cards.filter { $0.bucket == .active }
+            let upcoming = sections.cards.filter { $0.bucket == .upcoming } + sections.upcoming
+            if sections.cards.isEmpty { startCard }
             ForEach(active) { competition in
                 Button { onOpenCompetition(competition.competitionId) } label: {
                     SidebarRaceRow(competition: competition, userId: userId, isSelected: competition.competitionId == selection)
@@ -203,38 +237,24 @@ struct HomeView: View {
     }
 
     @ViewBuilder
-    private func heroCard(_ sections: HomepageViewModel.Sections, isWide: Bool = false) -> some View {
-        if let hero = sections.hero {
-            Button { onOpenCompetition(hero.competitionId) } label: {
-                if hero.bucket == .active {
-                    HeroRaceCard(competition: hero,
+    private func raceCards(_ sections: HomepageViewModel.Sections, isWide: Bool = false) -> some View {
+        if sections.cards.isEmpty { startCard }
+        ForEach(sections.cards) { competition in
+            Button { onOpenCompetition(competition.competitionId) } label: {
+                if competition.bucket == .active {
+                    HeroRaceCard(competition: competition,
                                  userId: userId,
                                  footer: isWide ? .bothNeighbors : .nextPerson,
                                  isWide: isWide)
                 } else {
-                    UpcomingRaceCard(competition: hero, userId: userId, isWide: isWide)
+                    UpcomingRaceCard(competition: competition, userId: userId, isWide: isWide)
                 }
-            }
-            .buttonStyle(FWFPressableStyle())
-            .matchedTransitionSource(id: hero.competitionId, in: zoomNamespace) { source in
-                source.clipShape(.rect(cornerRadius: 24, style: .continuous))
-            }
-            .accessibilityIdentifier("heroCompetitionCard")
-        } else {
-            startCard
-        }
-    }
-
-    private func otherActiveCards(_ sections: HomepageViewModel.Sections) -> some View {
-        ForEach(sections.otherActive) { competition in
-            Button { onOpenCompetition(competition.competitionId) } label: {
-                CompactRaceCard(competition: competition, userId: userId)
             }
             .buttonStyle(FWFPressableStyle())
             .matchedTransitionSource(id: competition.competitionId, in: zoomNamespace) { source in
                 source.clipShape(.rect(cornerRadius: 24, style: .continuous))
             }
-            .accessibilityIdentifier("activeCompetitionCard")
+            .accessibilityIdentifier("heroCompetitionCard")
         }
     }
 
@@ -257,7 +277,7 @@ struct HomeView: View {
     @ViewBuilder
     private func seeAllButton(_ sections: HomepageViewModel.Sections) -> some View {
         if sections.finished.count > Self.finishedLimit {
-            FWFTextButton(sections.otherActive.isEmpty && !sections.upcoming.isEmpty
+            FWFTextButton(sections.cards.count < 2 && !sections.upcoming.isEmpty
                           ? "All \(sections.finished.count) finished"
                           : "See all \(sections.finished.count)") { navigation.open(.finished) }
                 .accessibilityIdentifier("seeAllFinishedButton")
@@ -355,6 +375,9 @@ struct HomeView: View {
             TodaySummaryView(activitySummary: activitySummary,
                              headline: viewModel.todayRingsHeadline,
                              stripItems: viewModel.todayActivityStrip)
+                .id(Self.ringsCardId)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("todayRingsCard")
         } else if viewModel.loadedActivitySummary {
             HealthDataMissingCard { navigation.open(.activityHelp) }
         }
@@ -368,6 +391,17 @@ private extension HomeView.Arrangement {
         case .columns: return 960
         case .sidebar: return .infinity
         }
+    }
+}
+
+/// The white circle behind the rings and the user's face.
+private struct HeaderCircle: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .frame(width: 44, height: 44)
+            .background(Circle().fill(Color("Surface")))
+            .contentShape(Circle())
+            .shadow(color: Color(rgb: 0x16181D, opacity: 0.09), radius: 2, y: 1)
     }
 }
 

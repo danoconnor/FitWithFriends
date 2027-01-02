@@ -140,24 +140,21 @@ public class HomepageViewModel: ObservableObject {
 
     /// Competitions by where they go on the home screen, in the order they're shown.
     struct Sections {
-        /// The blue card: the active competition that ends soonest, or without one, the next to start.
-        var hero: CompetitionOverview?
-        var otherActive: [CompetitionOverview] = []
-        var upcoming: [CompetitionOverview] = []
-        var finished: [CompetitionOverview] = []
+        /// The blue cards: every active competition, with the one that ends soonest on top. When
+        /// nothing is active, the next one to start.
+        var cards: [CompetitionOverview]
+        var upcoming: [CompetitionOverview]
+        var finished: [CompetitionOverview]
 
         init(competitions: [CompetitionOverview]) {
             let sorted = competitions.sorted()
-            var active = sorted.filter { $0.bucket == .active }
+            cards = sorted.filter { $0.bucket == .active }
             upcoming = sorted.filter { $0.bucket == .upcoming }
             finished = sorted.filter { $0.bucket == .completed }
 
-            if !active.isEmpty {
-                hero = active.removeFirst()
-            } else if !upcoming.isEmpty {
-                hero = upcoming.removeFirst()
+            if cards.isEmpty, !upcoming.isEmpty {
+                cards = [upcoming.removeFirst()]
             }
-            otherActive = active
         }
     }
 
@@ -248,12 +245,14 @@ public class HomepageViewModel: ObservableObject {
     /// e.g. "Good morning, Jordan" — falls back to "Good morning" when the name
     /// isn't known yet (first launch, no competitions joined).
     var greetingTitle: String {
-        let salutation = Self.salutation(for: Date())
         if let firstName, !firstName.isEmpty {
             return "\(salutation), \(firstName)"
         }
         return salutation
     }
+
+    /// The greeting without the name, e.g. "Good morning".
+    var salutation: String { Self.salutation(for: Date()) }
 
     /// e.g. "Wednesday, Apr 15"
     var greetingSubtitle: String {
@@ -334,6 +333,13 @@ public class HomepageViewModel: ObservableObject {
         }
 
         return items
+    }
+
+    /// The rings in words, for VoiceOver: "Move 420 of 500 cal, Exercise 35 of 30 min, Stand 9 of 12 hr"
+    var todayRingsProgress: String {
+        todayActivityStrip.filter { $0.id != "steps" }
+            .map { [$0.label, $0.value, $0.goalDescription].compactMap { $0 }.joined(separator: " ") }
+            .joined(separator: ", ")
     }
 
     // MARK: - Helpers

@@ -82,7 +82,6 @@ struct RaceLineStyle {
 
     static let hero = RaceLineStyle()
     static let wideHero = RaceLineStyle(faceSize: 38, youSize: 48, nameSize: 15, gapSize: 16, labelOverhang: 8)
-    static let small = RaceLineStyle(faceSize: 27, youSize: 34, dotSize: 9, separation: 3, nameSize: 0, gapSize: 0, backdrop: .plain)
 
     var showsNames: Bool { nameSize > 0 }
     var showsLabels: Bool { showsNames || gapSize > 0 }

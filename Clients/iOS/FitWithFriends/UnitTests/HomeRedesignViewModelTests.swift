@@ -89,6 +89,15 @@ final class HomeRedesignViewModelTests: XCTestCase {
         XCTAssertEqual(ids, ["move", "exercise", "stand"])
     }
 
+    func test_todayRingsProgress_readsTheRings() {
+        let vm = makeHomepage()
+        vm.todayActivitySummary = nil
+        XCTAssertEqual(vm.todayRingsProgress, "")
+
+        vm.todayActivitySummary = makeSummary(cal: 250, calGoal: 500, ex: 35, exGoal: 30, st: 6, stGoal: 12)
+        XCTAssertEqual(vm.todayRingsProgress, "Move 250 of 500 cal, Exercise 35 of 30 min, Stand 6 of 12 hr")
+    }
+
     // MARK: - firstName
 
     func test_firstName_pullsFromUserRowInCompetition() {
@@ -227,25 +236,31 @@ final class HomeRedesignViewModelTests: XCTestCase {
         CompetitionOverview(name: name, start: Date().addingTimeInterval(.xtDays(start)), end: Date().addingTimeInterval(.xtDays(end)))
     }
 
-    func test_sections_soonestToEndIsTheBigCard() {
+    func test_sections_everyActiveCompetitionIsABigCard_soonestToEndFirst() {
         let sections = HomepageViewModel.Sections(competitions: [
-            competition("later", from: -2, to: 9), competition("soon", from: -2, to: 3),
+            competition("last", from: -2, to: 9), competition("soon", from: -2, to: 3), competition("middle", from: -5, to: 6),
             competition("next", from: 4, to: 9), competition("done", from: -9, to: -2)])
-        XCTAssertEqual(sections.hero?.competitionName, "soon")
-        XCTAssertEqual(sections.otherActive.map(\.competitionName), ["later"])
+        XCTAssertEqual(sections.cards.map(\.competitionName), ["soon", "middle", "last"])
         XCTAssertEqual(sections.upcoming.map(\.competitionName), ["next"])
         XCTAssertEqual(sections.finished.map(\.competitionName), ["done"])
     }
 
-    func test_sections_nothingRunning_nextToStartIsTheBigCard() {
+    func test_sections_oneActive_isTheOnlyBigCard() {
+        let sections = HomepageViewModel.Sections(competitions: [
+            competition("next", from: 4, to: 9), competition("now", from: -2, to: 3)])
+        XCTAssertEqual(sections.cards.map(\.competitionName), ["now"])
+        XCTAssertEqual(sections.upcoming.map(\.competitionName), ["next"])
+    }
+
+    func test_sections_nothingRunning_onlyTheNextToStartIsABigCard() {
         let sections = HomepageViewModel.Sections(competitions: [
             competition("second", from: 8, to: 12), competition("first", from: 4, to: 9), competition("done", from: -9, to: -2)])
-        XCTAssertEqual(sections.hero?.competitionName, "first")
+        XCTAssertEqual(sections.cards.map(\.competitionName), ["first"])
         XCTAssertEqual(sections.upcoming.map(\.competitionName), ["second"])
     }
 
     func test_sections_onlyFinished_hasNoBigCard() {
-        XCTAssertNil(HomepageViewModel.Sections(competitions: [competition("done", from: -9, to: -2)]).hero)
+        XCTAssertTrue(HomepageViewModel.Sections(competitions: [competition("done", from: -9, to: -2)]).cards.isEmpty)
     }
 
     // MARK: - Old scores, name, deleting the account

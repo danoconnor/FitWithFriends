@@ -203,10 +203,6 @@ final class StandingsTests: XCTestCase {
         XCTAssertEqual(RaceLine(standings: standings(crowd + [row("Jordan", 1)])).faces.map(\.name), ["You", "Person0", "Person8"])
     }
 
-    func test_line_compactShowsOnlyTheRival() {
-        XCTAssertEqual(RaceLine(standings: standings(five), detail: .compact).faces.map(\.name), ["You", "Marcus"])
-    }
-
     func test_line_everyoneLevelStartsAtTheLeft() {
         let line = RaceLine(standings: standings([row("Alice", 0), row("Jordan", 0)]))
         XCTAssertEqual(line.markers.map(\.fraction), [0, 0])

@@ -141,7 +141,7 @@ class FWFUITestBase: XCTestCase {
 
     /// Opens a competition's page from the home screen, whatever group it's in.
     func openCompetition(named name: String, file: StaticString = #filePath, line: UInt = #line) {
-        let cards = ["heroCompetitionCard", "activeCompetitionCard", "upcomingCompetitionRow", "finishedCompetitionRow"]
+        let cards = ["heroCompetitionCard", "upcomingCompetitionRow", "finishedCompetitionRow"]
         let card = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier IN %@ AND label CONTAINS %@", cards, name)).firstMatch
         tap(card, file: file, line: line)

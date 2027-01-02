@@ -10,6 +10,19 @@ import XCTest
 final class HomeScreenTests: FWFUITestBase {
     private var emptyState: XCUIElement { element("startCompetitionButton") }
 
+    /// They end in 2, 5 and 9 days.
+    private func createThreeRunningCompetitions() throws {
+        // More than one competition at a time needs Pro
+        try makeUserPro()
+        for (name, daysLeft) in [("Ends Last", 9), ("Ends First", 2), ("Ends Second", 5)] {
+            let competitionId = try createTestCompetition(name: name)
+            try setCompetitionDates(competitionId: competitionId,
+                                    start: Date(timeIntervalSinceNow: -2 * 24 * 60 * 60),
+                                    end: Date(timeIntervalSinceNow: Double(daysLeft) * 24 * 60 * 60))
+            try seedCompetitionWithUsers(competitionId: competitionId)
+        }
+    }
+
     func testHomeScreenWithCompetition() throws {
         let competitionId = try createTestCompetition(name: "Screenshot Competition")
         try seedCompetitionWithUsers(competitionId: competitionId)
@@ -23,6 +36,52 @@ final class HomeScreenTests: FWFUITestBase {
         XCTAssertFalse(emptyState.exists)
 
         takeScreenshot(name: "02_HomeScreen")
+    }
+
+    /// Every running competition has the big card, one above the other, soonest to end first.
+    func testEveryRunningCompetitionIsABigCard() throws {
+        try createThreeRunningCompetitions()
+        launchApp(loggedIn: true, isPro: true)
+
+        let cards = ["Ends First", "Ends Second", "Ends Last"].map { element("heroCompetitionCard", containing: $0) }
+        for card in cards {
+            XCTAssertTrue(card.waitForExistence(timeout: 15))
+            XCTAssertTrue(card.label.contains("of 5"), card.label)
+        }
+        XCTAssertLessThanOrEqual(cards[0].frame.maxY, cards[1].frame.minY)
+        XCTAssertLessThanOrEqual(cards[1].frame.maxY, cards[2].frame.minY)
+        XCTAssertEqual(cards[0].frame.width, cards[2].frame.width, accuracy: 1)
+        takeScreenshot(name: "HomeScreen_SeveralRunning")
+
+        // The one at the bottom opens its own page
+        openCompetition(named: "Ends Last")
+        XCTAssertTrue(app.staticTexts["Ends Last"].waitForExistence(timeout: 5))
+    }
+
+    /// The ring icon at the top scrolls to today's rings, which three big cards push off the screen.
+    func testRingIconGoesToTodaysRings() throws {
+        try createThreeRunningCompetitions()
+        launchApp(loggedIn: true, isPro: true)
+        XCTAssertTrue(element("heroCompetitionCard", containing: "Ends Last").waitForExistence(timeout: 15))
+
+        let icon = element("todayRingsButton")
+        XCTAssertTrue(icon.waitForExistence(timeout: 5))
+        XCTAssertEqual(icon.value as? String, "Move 420 of 500 cal, Exercise 35 of 30 min, Stand 9 of 12 hr")
+        let card = element("todayRingsCard")
+        XCTAssertGreaterThan(card.frame.maxY, app.frame.maxY)
+
+        icon.tap()
+
+        let isOnScreen = NSPredicate { [app] _, _ in card.frame.minY > 0 && card.frame.maxY < app!.frame.maxY }
+        wait(for: [expectation(for: isOnScreen, evaluatedWith: nil)], timeout: 5)
+        takeScreenshot(name: "HomeScreen_RingIconTapped")
+    }
+
+    func testNoRingIconWithoutActivity() throws {
+        launchApp(loggedIn: true, extraEnvironment: ["FWF_UI_TEST_NO_HEALTH_DATA": "1"])
+
+        XCTAssertTrue(element("activityHelpButton").waitForExistence(timeout: 15))
+        XCTAssertFalse(element("todayRingsButton").exists)
     }
 
     func testUpcomingCompetitionIsTheCardWhenNothingIsRunning() throws {

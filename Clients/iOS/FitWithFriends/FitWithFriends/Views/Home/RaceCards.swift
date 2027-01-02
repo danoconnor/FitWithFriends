@@ -2,7 +2,7 @@
 //  RaceCards.swift
 //  FitWithFriends
 //
-//  The cards that show a race: the big blue one, and the compact one for everything else going on.
+//  The blue cards that show a race, and its row in the list on a wide iPad.
 //
 
 import SwiftUI
@@ -253,62 +253,6 @@ struct UpcomingRaceCard: View {
         .padding(.vertical, isWide ? 24 : 18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .fwfBlueCard()
-    }
-}
-
-/// The white card for the other races that are going on.
-struct CompactRaceCard: View {
-    let competition: CompetitionOverview
-    let userId: String?
-
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    private var standings: Standings { competition.standings(for: userId) }
-
-    private var gapText: String {
-        guard standings.count > 1 else { return "Only you so far" }
-        guard let gap = standings.headlineGap else { return "Nobody has scored yet" }
-        let isFirst = gap.direction == .ahead && gap.racer.place == 1
-        return gap.title + (isFirst ? " in 1st" : "")
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            FWFAdaptiveStack(verticalAlignment: .firstTextBaseline) {
-                Text(competition.competitionName)
-                    .fwfFont(.heading)
-                    .multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
-                Text(competition.days.leftText())
-                    .fwfFont(.detail)
-                    .foregroundStyle(Color("InkSoft"))
-                    .layoutPriority(1)
-            }
-            HStack(spacing: 20) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(standings.hasScores ? standings.you.map { Standings.ordinal($0.place) } ?? "" : "Level")
-                        .fwfFont(.title)
-                        .monospacedDigit()
-                    if standings.hasScores {
-                        Text("of \(standings.count)")
-                            .fwfFont(.detail)
-                            .foregroundStyle(Color("InkSoft"))
-                    }
-                }
-                .fixedSize()
-                if !dynamicTypeSize.isAccessibilitySize {
-                    Spacer(minLength: 0)
-                    RaceLineView(line: RaceLine(standings: standings, detail: .compact), style: .small)
-                        .frame(maxWidth: 190)
-                }
-            }
-            Text(gapText)
-                .fwfFont(.detail, weight: .semibold)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .foregroundStyle(Color("Ink"))
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .fwfCard(padding: 18)
     }
 }
 
