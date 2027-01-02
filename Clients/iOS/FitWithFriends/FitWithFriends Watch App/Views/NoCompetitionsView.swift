@@ -10,7 +10,7 @@ import SwiftUI
 struct NoCompetitionsView: View {
     var body: some View {
         WatchMessageView(headline: "Who do you\nwant to beat?", message: "Start or join one on your iPhone.", icon: "iphone") {
-            RaceLineupView(people: [RaceLineupView.Person(id: "you", initials: "You", name: "You", isYou: true)], style: .watch)
+            RaceLineupView(people: [RaceLineupView.Person(id: "you", initials: Racer.you, name: Racer.you, isYou: true)], style: .watch)
                 .accessibilityHidden(true)
         }
         .watchBackground(WatchPalette.quiet)
@@ -20,13 +20,13 @@ struct NoCompetitionsView: View {
 
 /// A screen with one thing to say: something at the top, a headline and a line about it.
 struct WatchMessageView<Top: View, Bottom: View>: View {
-    let headline: String
-    let message: String
+    let headline: LocalizedStringResource
+    let message: LocalizedStringResource
     var icon: String?
     @ViewBuilder let top: Top
     @ViewBuilder let bottom: Bottom
 
-    init(headline: String, message: String, icon: String? = nil, @ViewBuilder top: () -> Top, @ViewBuilder bottom: () -> Bottom = { EmptyView() }) {
+    init(headline: LocalizedStringResource, message: LocalizedStringResource, icon: String? = nil, @ViewBuilder top: () -> Top, @ViewBuilder bottom: () -> Bottom = { EmptyView() }) {
         self.headline = headline
         self.message = message
         self.icon = icon

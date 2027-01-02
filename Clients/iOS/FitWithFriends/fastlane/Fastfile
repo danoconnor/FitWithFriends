@@ -1,135 +1,128 @@
+# The App Store languages that get pictures. Keep the list in ios-deliver.yml the same.
+LANGUAGES = %w[en-US es-MX pt-BR de-DE ja fr-FR ko id tr it zh-Hant]
+
+# The App Store has these separately, but the app and the listing have one text for both.
+SAME_PICTURES = { "es-ES" => "es-MX", "pt-PT" => "pt-BR", "fr-CA" => "fr-FR" }
+LISTING_LANGUAGES = LANGUAGES + SAME_PICTURES.keys
+
+# One language, as in "fastlane screenshots_ci language:ja", or all of them
+def picture_languages(options)
+  options[:language] ? [options[:language]] : LANGUAGES
+end
+
+# Stops before an upload that would leave pictures out.
+def check_pictures(language, pattern, count)
+  found = Dir["../screenshots/#{language}/#{pattern}"].count
+  UI.user_error!("#{language} has #{found} #{pattern} pictures instead of #{count}") unless found == count
+end
+
+def check_phone_pictures(language)
+  check_pictures(language, "iPhone*.png", 7)
+  check_pictures(language, "iPad*.png", 7)
+end
+
+def check_watch_pictures(language)
+  check_pictures(language, "Watch-*.png", 5)
+end
+
 # --------------------------------------------------------------------------
 # screenshots
-# Captures App Store screenshots on all configured devices and frames them.
+# Captures App Store screenshots on all configured devices.
 # Requires Docker to be installed. Run from Clients/iOS/FitWithFriends/.
 # --------------------------------------------------------------------------
-lane :screenshots do
+lane :screenshots do |options|
   # Restart the backend with a clean database so every run starts from a
   # known state.
   sh("docker compose -f '../../../../WebService/docker-compose-local-testing.yml' down -v --remove-orphans")
   sh("docker compose -f '../../../../WebService/docker-compose-local-testing.yml' up -d")
   sh("until curl -sf http://localhost:3000 > /dev/null 2>&1; do sleep 1; done && echo 'Backend ready'")
 
-  # Capture raw screenshots via XCUITest (config in fastlane/Snapfile).
-  snapshot
-
-  # The iPad Pro 13-inch (M5) simulator on iOS 26 captures screenshots at
-  # 2064x2752, but frameit only recognises 2048x2732 (the App Store required
-  # size for the 13-inch iPad Pro).  Crop every iPad screenshot so frameit
-  # can match the device frame correctly.
-  # Note: sh() runs from the fastlane/ subdirectory, so screenshots are at ../screenshots/.
-  sh(<<~BASH)
-    for f in ../screenshots/en-US/iPad\\ Pro\\ 13-inch*.png; do
-      [ -f "$f" ] || continue
-      h=$(sips -g pixelHeight "$f" | awk '/pixelHeight/{print $2}')
-      if [ "$h" = "2752" ]; then
-        sips --cropOffset 0 0 --cropToHeightWidth 2732 2048 "$f"
-        echo "Cropped $f to 2048x2732"
-      fi
-    done
-  BASH
-
-  # Copy Framefile.json and background.png into the screenshots directory so
-  # frameit can find them (it searches up from each screenshot file, not from
-  # the fastlane/ folder where they live).
-  sh("cp Framefile.json background.png '/System/Library/Fonts/Supplemental/Arial Bold.ttf' ../screenshots/")
-
-  # Wrap each screenshot in a device frame with a branded background and
-  # tagline (config in fastlane/Framefile.json).
-  frameit
+  screenshots_ci(options)
 end
 
 # --------------------------------------------------------------------------
 # screenshots_ci
-# Captures and frames screenshots in CI where the backend is already running.
+# Captures screenshots in CI where the backend is already running.
+# The rest of the settings are in fastlane/Snapfile.
+# The pictures go to the App Store without a frame or caption. Framefile.json and
+# background.png are for frameit, which no lane runs.
 # --------------------------------------------------------------------------
-lane :screenshots_ci do
-  snapshot
+lane :screenshots_ci do |options|
+  snapshot(languages: picture_languages(options))
 
-  # Same iPad crop as in the :screenshots lane — see comment there.
-  sh(<<~BASH)
-    for f in ../screenshots/en-US/iPad\\ Pro\\ 13-inch*.png; do
-      [ -f "$f" ] || continue
-      h=$(sips -g pixelHeight "$f" | awk '/pixelHeight/{print $2}')
-      if [ "$h" = "2752" ]; then
-        sips --cropOffset 0 0 --cropToHeightWidth 2732 2048 "$f"
-        echo "Cropped $f to 2048x2732"
-      fi
-    done
-  BASH
-
-  # Same Framefile.json copy as in the :screenshots lane — see comment there.
-  sh("cp Framefile.json background.png '/System/Library/Fonts/Supplemental/Arial Bold.ttf' ../screenshots/")
-
-  frameit
+  picture_languages(options).each { |language| check_phone_pictures(language) }
 end
 
 # --------------------------------------------------------------------------
 # watch_screenshots
-# Generates watchOS screenshots via SwiftUI snapshot rendering.
-# fastlane's snapshot (XCUITest) does not support watchOS, so we use
-# pointfreeco/swift-snapshot-testing to render views to PNGs at exact
-# App Store Connect watch dimensions. The screenshot tests live in the
-# iOS UnitTests target (not the watchOS test target) because
-# swift-snapshot-testing requires UIImage which isn't available on watchOS.
+# Takes the watch pictures with WatchScreenshotTests, because fastlane's
+# snapshot doesn't do watches. Like screenshots_ci, it needs the backend running.
 # --------------------------------------------------------------------------
-lane :watch_screenshots do
-  # Record mode regenerates the PNG references under __Snapshots__/
-  scan(
-    project: "FitWithFriends.xcodeproj",
-    scheme: "FitWithFriends",
-    destination: "platform=iOS Simulator,name=iPhone 16 Plus",
-    only_testing: ["FitWithFriends_UnitTests/WatchScreenshotTests"],
-    xcargs: "SNAPSHOT_RECORD_MODE=1",
-    fail_build: false
-  )
+lane :watch_screenshots do |options|
+  picture_languages(options).each do |language|
+    folder = File.expand_path("../screenshots/#{language}")
+    FileUtils.rm_f(Dir["#{folder}/Watch-*.png"])
 
-  # swift-snapshot-testing writes PNGs as "testFuncName.descriptiveName.png" into
-  # __Snapshots__/. Strip the test-function prefix and copy into screenshots/en-US/
-  # so upload_to_app_store picks them up by device-class suffix (APP_WATCH_ULTRA, etc.).
-  # Note: sh() runs from the fastlane/ subdirectory, so paths are relative to that.
-  sh(<<~BASH)
-    snapshot_dir="../FitWithFriends Watch App Tests/__Snapshots__/WatchScreenshotTests"
-    output_dir="../screenshots/en-US"
-    mkdir -p "$output_dir"
-    count=0
-    for png in "$snapshot_dir"/*.png; do
-      [ -f "$png" ] || continue
-      basename=$(basename "$png" .png)
-      clean_name="${basename#*.}"
-      [ "$clean_name" = "$basename" ] && clean_name="$basename"
-      out="$output_dir/${clean_name}.png"
-      cp "$png" "$out"
-      # The snapshots render at the simulator's screen scale (3x on the
-      # iPhone simulator), but App Store Connect wants the watch's own pixel
-      # size, which equals the point size used in WatchScreenshotTests.
-      case "$clean_name" in
-        *_APP_WATCH_ULTRA)     tw=410; th=502 ;;
-        *_APP_WATCH_SERIES_10) tw=416; th=496 ;;
-        *_APP_WATCH_SERIES_7)  tw=396; th=484 ;;
-        *) echo "Skipping $clean_name: unknown watch size"; rm -f "$out"; continue ;;
-      esac
-      sips --resampleHeightWidth "$th" "$tw" "$out" >/dev/null
-      w=$(sips -g pixelWidth "$out" | awk '/pixelWidth/{print $2}')
-      h=$(sips -g pixelHeight "$out" | awk '/pixelHeight/{print $2}')
-      if [ "$w" != "$tw" ] || [ "$h" != "$th" ]; then
-        echo "Resize failed for $clean_name (${w}x${h}, wanted ${tw}x${th})"
-        exit 1
-      fi
-      count=$((count + 1))
-    done
-    echo "Collected $count watch screenshot(s) into $output_dir"
-    # Stop before upload rather than replace the watch screenshots with none.
-    if [ "$count" -eq 0 ]; then
-      echo "No watch screenshots were rendered"
-      exit 1
-    fi
-  BASH
+    # xcodebuild hands these to the tests without the TEST_RUNNER_
+    ENV["TEST_RUNNER_WATCH_SCREENSHOT_LANGUAGE"] = language
+    ENV["TEST_RUNNER_WATCH_SCREENSHOT_FOLDER"] = folder
+    sh("xcodebuild", "test",
+       "-workspace", "../FitWithFriends.xcworkspace",
+       "-scheme", "FitWithFriends Watch App UITests",
+       "-destination", "platform=watchOS Simulator,id=#{picture_watch}",
+       "-only-testing:FitWithFriends Watch App UITests/WatchScreenshotTests",
+       "-parallel-testing-enabled", "NO",
+       "-retry-tests-on-failure",
+       "-quiet")
+
+    check_watch_pictures(language)
+  end
+end
+
+# App Store Connect takes one size of watch picture, and wants the same one in every language.
+# This is the newest 46 mm watch, with 416 x 496 pixels.
+def picture_watch
+  devices = JSON.parse(`xcrun simctl list devices available --json`)["devices"]
+  watches = devices.select { |runtime, _| runtime.include?("watchOS") }
+                   .sort_by { |runtime, _| Gem::Version.new(runtime[/watchOS-(.+)/, 1].tr("-", ".")) }
+                   .flat_map(&:last)
+                   .select { |watch| watch["name"].start_with?("Apple Watch") && watch["name"].include?("46mm") }
+  UI.user_error!("There is no 46 mm watch simulator") if watches.empty?
+  watches.last["udid"]
+end
+
+# --------------------------------------------------------------------------
+# check_listing
+# Stops if the version being prepared in App Store Connect lacks one of LISTING_LANGUAGES.
+# Uploading pictures for a language that isn't there would add it without any text.
+# It only reads. Needs the same env vars as release.
+# --------------------------------------------------------------------------
+lane :check_listing do
+  app_store_connect_key
+  app = Spaceship::ConnectAPI::App.find("com.danoconnor.FitWithFriends")
+  version = app.get_edit_app_store_version
+  UI.user_error!("App Store Connect has no version that can be changed") unless version
+
+  locales = version.get_app_store_version_localizations.map(&:locale)
+  UI.message("Version #{version.version_string} is #{version.app_store_state} and has #{locales.sort.join(', ')}")
+  missing = LISTING_LANGUAGES - locales
+  UI.user_error!("The listing isn't saved yet in #{missing.join(', ')}") unless missing.empty?
+  others = locales - LISTING_LANGUAGES
+  UI.important("Nothing makes pictures for #{others.join(', ')}") unless others.empty?
+end
+
+def app_store_connect_key
+  app_store_connect_api_key(
+    key_id:                ENV["APP_STORE_CONNECT_KEY_ID"],
+    issuer_id:             ENV["APP_STORE_CONNECT_ISSUER_ID"],
+    key_content:           ENV["APP_STORE_CONNECT_KEY_CONTENT"],
+    is_key_content_base64: true
+  )
 end
 
 # --------------------------------------------------------------------------
 # release
-# Uploads App Store metadata and screenshots to App Store Connect.
+# Replaces the pictures in App Store Connect, and nothing else.
 # The binary must already have been uploaded by the ios-deploy CI workflow.
 # Run from Clients/iOS/FitWithFriends/ with the three env vars set:
 #   APP_STORE_CONNECT_KEY_ID
@@ -137,15 +130,20 @@ end
 #   APP_STORE_CONNECT_KEY_CONTENT  (base64-encoded .p8)
 # --------------------------------------------------------------------------
 lane :release do
-  api_key = app_store_connect_api_key(
-    key_id:                ENV["APP_STORE_CONNECT_KEY_ID"],
-    issuer_id:             ENV["APP_STORE_CONNECT_ISSUER_ID"],
-    key_content:           ENV["APP_STORE_CONNECT_KEY_CONTENT"],
-    is_key_content_base64: true
-  )
+  LANGUAGES.each do |language|
+    check_phone_pictures(language)
+    check_watch_pictures(language)
+  end
+  check_listing
+
+  # Lanes run in the fastlane folder
+  SAME_PICTURES.each do |copy, original|
+    FileUtils.rm_rf("../screenshots/#{copy}")
+    FileUtils.cp_r("../screenshots/#{original}", "../screenshots/#{copy}")
+  end
 
   upload_to_app_store(
-    api_key:            api_key,
+    api_key:            app_store_connect_key,
     skip_binary_upload: true,   # binary uploaded separately by ios-deploy.yml
     skip_metadata:      true,    # metadata not managed in repo; upload screenshots only
     skip_screenshots:   false,

@@ -13,19 +13,18 @@ struct ExtraRulesView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        FWFPage(hasBarTitle: true) {
+        FWFPage(barTitle: "Extra rules") {
             goalFloorCard
             dailyLimitCard
         } footer: {
             FWFButton("Use these rules") { dismiss() }
                 .accessibilityIdentifier("useRulesButton")
         }
-        .navigationTitle("Extra rules")
         .animation(reduceMotion ? nil : .snappy(duration: 0.3), value: viewModel.hasGoalFloor)
         .animation(reduceMotion ? nil : .snappy(duration: 0.3), value: viewModel.hasDailyLimit)
     }
 
-    private func toggle(_ title: String, detail: String, isOn: Binding<Bool>) -> some View {
+    private func toggle(_ title: LocalizedStringResource, detail: LocalizedStringResource, isOn: Binding<Bool>) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Toggle(isOn: isOn) {
                 Text(title)
@@ -48,35 +47,35 @@ struct ExtraRulesView: View {
                 .accessibilityIdentifier("goalFloorToggle")
             if viewModel.hasGoalFloor {
                 if viewModel.includedRings.contains(.calories) {
-                    slider("Move", unit: "cal", value: $viewModel.moveFloor, in: CreateCompetitionViewModel.moveFloorRange, step: 10)
+                    slider(.calories, value: $viewModel.moveFloor, in: CreateCompetitionViewModel.moveFloorRange, step: 10)
                 }
                 if viewModel.includedRings.contains(.exercise) {
-                    slider("Exercise", unit: "min", value: $viewModel.exerciseFloor, in: CreateCompetitionViewModel.exerciseFloorRange, step: 5)
+                    slider(.exercise, value: $viewModel.exerciseFloor, in: CreateCompetitionViewModel.exerciseFloorRange, step: 5)
                 }
                 if viewModel.includedRings.contains(.stand) {
-                    slider("Stand", unit: "hr", value: $viewModel.standFloor, in: CreateCompetitionViewModel.standFloorRange, step: 1)
+                    slider(.stand, value: $viewModel.standFloor, in: CreateCompetitionViewModel.standFloorRange, step: 1)
                 }
             }
         }
         .fwfCard()
     }
 
-    private func slider(_ title: String, unit: String, value: Binding<Double>, in range: ClosedRange<Double>, step: Double) -> some View {
+    private func slider(_ ring: ScoringRing, value: Binding<Double>, in range: ClosedRange<Double>, step: Double) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
-                Text(title)
+                Text(ring.displayName)
                 Spacer(minLength: 8)
-                Text("\(Int(value.wrappedValue).formatted()) \(unit)")
+                Text(ring.text(for: Int(value.wrappedValue)))
                     .fontWeight(.semibold)
                     .monospacedDigit()
             }
             .fwfFont(.body)
             .foregroundStyle(Color("Ink"))
             .accessibilityHidden(true)
-            Slider(value: value, in: range, step: step) { Text("\(title) floor") }
+            Slider(value: value, in: range, step: step) { Text("\(ring.displayName) floor", comment: "The lowest goal for a ring: 'Move floor'. Read aloud.") }
                 .tint(FWFPalette.you)
-                .accessibilityValue("\(Int(value.wrappedValue)) \(unit)")
-                .accessibilityIdentifier("floorSlider_\(title)")
+                .accessibilityValue(ring.text(for: Int(value.wrappedValue)))
+                .accessibilityIdentifier("floorSlider_\(ring.rawValue)")
         }
     }
 
@@ -94,7 +93,7 @@ struct ExtraRulesView: View {
                             .monospacedDigit()
                             .contentTransition(.numericText())
                             .foregroundStyle(Color("Ink"))
-                        Text("points a day")
+                        Text("points a day", comment: "Under a number")
                             .fwfFont(.caption)
                             .foregroundStyle(Color("InkSoft"))
                     }
@@ -150,15 +149,15 @@ struct WorkoutTypesView: View {
         WorkoutActivityTypeCatalog.Category.allCases.filter { !entries(in: $0).isEmpty }
     }
 
-    private var doneTitle: String {
-        viewModel.workoutTypes.isEmpty ? "Count any workout" : "Use \(viewModel.workoutTypes.count == 1 ? "this one" : "these \(viewModel.workoutTypes.count)")"
+    private var doneTitle: LocalizedStringResource {
+        viewModel.workoutTypes.isEmpty ? "Count any workout" : "Use these \(viewModel.workoutTypes.count)"
     }
 
     var body: some View {
-        FWFPage(hasBarTitle: true) {
+        FWFPage(barTitle: "Workouts that count") {
             searchField
             if trimmedQuery.isEmpty {
-                row("Any workout", detail: "Everything you record", isOn: viewModel.workoutTypes.isEmpty, kind: .one) {
+                row(String(localized: "Any workout"), detail: String(localized: "Everything you record"), isOn: viewModel.workoutTypes.isEmpty, kind: .one) {
                     viewModel.workoutTypes = []
                 }
                 .fwfCard(padding: 0)
@@ -176,7 +175,7 @@ struct WorkoutTypesView: View {
                             row(entry.displayName, isOn: viewModel.workoutTypes.contains(entry.rawValue), kind: .several) {
                                 viewModel.toggle(workoutType: entry.rawValue)
                             }
-                            .accessibilityIdentifier("workoutType_\(entry.displayName)")
+                            .accessibilityIdentifier("workoutType_\(entry.rawValue)")
                         }
                     }
                 }
@@ -191,7 +190,6 @@ struct WorkoutTypesView: View {
             FWFButton(doneTitle) { dismiss() }
                 .accessibilityIdentifier("useWorkoutTypesButton")
         }
-        .navigationTitle("Workouts that count")
         .scrollDismissesKeyboard(.immediately)
     }
 

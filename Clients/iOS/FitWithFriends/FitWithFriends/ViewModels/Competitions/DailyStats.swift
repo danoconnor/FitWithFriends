@@ -53,19 +53,20 @@ struct StatText: Equatable {
 }
 
 extension DailyStats {
-    private func daysText(_ count: Int) -> String { count == 1 ? "1 day" : "\(count) days" }
-
     private func bestDayText(unit: ScoringUnit) -> StatText {
-        guard let bestDay else { return StatText(value: "–", label: "best day") }
-        return StatText(value: ScoringValueFormatter.formatCompact(bestDayScore, unit: unit), label: "best day,\n\(bestDay.fwfWeekdayMonthDay)")
+        guard let bestDay else { return StatText(value: "–", label: String(localized: "best day", comment: "Under the best score of one day")) }
+        return StatText(value: ScoringValueFormatter.formatCompact(bestDayScore, unit: unit), 
+                        label: String(localized: "best day,\n\(bestDay.fwfWeekdayMonthDay)", comment: "Under the best score of one day, in two lines: 'best day, Sat, Dec 19'"))
     }
 
     private var ringDaysText: StatText {
-        StatText(value: "\(fullRingDays) of \(dayCount)", label: "days with all\nrings closed")
+        StatText(value: String(localized: "\(fullRingDays) of \(dayCount)", comment: "A count out of a total: '4 of 9' days"),
+                 label: String(localized: "days with all\nrings closed", comment: "In two lines, under '4 of 9'"))
     }
 
     private func averageText(unit: ScoringUnit) -> StatText {
-        StatText(value: ScoringValueFormatter.formatCompact(average, unit: unit), label: "a day\non average")
+        StatText(value: ScoringValueFormatter.formatCompact(average, unit: unit),
+                 label: String(localized: "a day\non average", comment: "In two lines, under a score"))
     }
 
     private func totalText(_ total: Double, unit: ScoringUnit) -> StatText {
@@ -76,12 +77,13 @@ extension DailyStats {
     /// - Parameter total: the score in the standings, shown when the podium doesn't already have it.
     func resultTexts(rules: ScoringRules, unit: ScoringUnit, total: Double, showsTotal: Bool) -> [StatText] {
         guard rules.kind == .rings else {
-            return [showsTotal ? totalText(total, unit: unit) : StatText(value: daysText(dayCount), label: "in all"),
+            return [showsTotal ? totalText(total, unit: unit) : StatText(value: CompetitionDays.lengthText(dayCount), label: String(localized: "in all", comment: "Under '9 days', how long the competition was")),
                     averageText(unit: unit),
                     bestDayText(unit: unit)]
         }
         return [showsTotal ? totalText(total, unit: unit) : ringDaysText,
-                showsTotal ? ringDaysText : StatText(value: daysText(bestMoveStreak), label: "longest\nMove streak"),
+                showsTotal ? ringDaysText : StatText(value: CompetitionDays.lengthText(bestMoveStreak),
+                                                          label: String(localized: "longest\nMove streak", comment: "In two lines, under '4 days': days in a row with the Move ring closed")),
                 bestDayText(unit: unit)]
     }
 

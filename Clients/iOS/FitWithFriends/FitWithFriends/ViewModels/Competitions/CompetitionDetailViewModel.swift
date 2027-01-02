@@ -103,7 +103,7 @@ final class CompetitionDetailViewModel: ObservableObject {
             shareContent = ShareContent(items: [url])
         } catch {
             Logger.traceError(message: "Failed to get admin details for \(competition.competitionId)", error: error)
-            errorMessage = "We couldn't get the invite link. Check your connection and try again."
+            errorMessage = String(localized: "We couldn't get the invite link. Check your connection and try again.")
         }
     }
 
@@ -125,8 +125,8 @@ final class CompetitionDetailViewModel: ObservableObject {
     /// old one can't bring them back.
     var removalWarning: String {
         competition?.isPublic == true
-            ? "They drop out of the standings. This one is open to anyone, so they can join again."
-            : "They drop out of the standings and can't rejoin. The old invite link stops working, so share a new one with anyone else you're adding."
+            ? String(localized: "They drop out of the standings. This one is open to anyone, so they can join again.", comment: "About one person who is removed from a competition")
+            : String(localized: "They drop out of the standings and can't rejoin. The old invite link stops working, so share a new one with anyone else you're adding.", comment: "About one person who is removed from a competition")
     }
 
     func remove(_ racer: Racer) async {
@@ -137,7 +137,7 @@ final class CompetitionDetailViewModel: ObservableObject {
             try await competitionManager.removeUserFromCompetition(competitionId: competition.competitionId, targetUser: racer.userId)
         } catch {
             Logger.traceError(message: "Failed to remove a user from competition \(competition.competitionId)", error: error)
-            removalErrorMessage = "We couldn't remove \(racer.shortName). Check your connection and try again."
+            removalErrorMessage = String(localized: "We couldn't remove \(racer.shortName). Check your connection and try again.")
             return
         }
         removedUserIds.insert(racer.userId)
@@ -161,8 +161,8 @@ final class CompetitionDetailViewModel: ObservableObject {
         } catch {
             Logger.traceError(message: "Failed to leave or delete competition \(competition.competitionId)", error: error)
             errorMessage = competition.isUserAdmin
-                ? "We couldn't delete it. Check your connection and try again."
-                : "You're still in it. Check your connection and try again."
+                ? String(localized: "We couldn't delete it. Check your connection and try again.")
+                : String(localized: "You're still in it. Check your connection and try again.", comment: "Leaving a competition didn't work")
             return
         }
         await competitionManager.refreshCompetitionOverviews()

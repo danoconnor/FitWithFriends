@@ -94,7 +94,7 @@ final class CompetitionTests: FWFUITestBase {
 
         tap(element("workoutTypesPickerButton"))
         XCTAssertTrue(element("anyWorkoutRow").waitForExistence(timeout: 5))
-        tap(element("workoutType_Running"))
+        tap(element("workoutType_37"))
         tap(element("useWorkoutTypesButton"))
         XCTAssertTrue(submitButton.waitForExistence(timeout: 5))
     }

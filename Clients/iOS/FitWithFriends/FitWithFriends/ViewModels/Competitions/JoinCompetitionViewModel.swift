@@ -104,17 +104,21 @@ public class JoinCompetitionViewModel: ObservableObject {
         FriendColors.indexes(userIds: [inviter.id] + (description?.members ?? []).map(\.userId))
     }
 
-    /// "3 days, starts in 3 days"
+    /// "3 days · starts in 3 days"
     var lengthText: String {
         guard let days = description?.days else { return "" }
-        if hasEnded { return "\(days.lengthText), ended" }
-        return "\(days.lengthText), \(days.untilStart() > 0 ? "starts \(days.startsInText())" : days.progressText())"
+        let status: String
+        if hasEnded {
+            status = String(localized: "ended", comment: "After a competition's length: '7 days · ended'")
+        } else {
+            status = days.untilStart() > 0 ? days.startsInText().inMidSentence : days.progressText()
+        }
+        return "\(days.lengthText) · \(status)"
     }
 
     /// "3 friends are in"
     var membersTitle: String {
-        let count = description?.numMembers ?? 0
-        return count == 1 ? "1 friend is in" : "\(count) friends are in"
+        String(localized: "\(Int(description?.numMembers ?? 0)) friends are in", comment: "How many people are in a competition")
     }
 
     /// "Alice, Marcus and Sarah", or "Alice, Marcus and 4 others". Nil when the server doesn't say.
@@ -122,17 +126,22 @@ public class JoinCompetitionViewModel: ObservableObject {
         guard let description, let members = description.members, !members.isEmpty else { return nil }
         let total = max(Int(description.numMembers), members.count)
         let names = members.map(\.firstName)
-        if total <= 3, names.count == total { return names.formatted(.list(type: .and).locale(Locale(identifier: "en_GB"))) }
+        if total <= 3, names.count == total { return Self.list(names) }
         let shown = Array(names.prefix(2))
         let others = total - shown.count
-        return "\(shown.joined(separator: ", ")) and \(others) \(others == 1 ? "other" : "others")"
+        return Self.list(shown + [String(localized: "\(others) others", comment: "At the end of a list of people: 'Alice, Marcus and 4 others'")])
+    }
+
+    private static func list(_ items: [String]) -> String {
+        // Without the comma that American English puts before "and"
+        items.formatted(.list(type: .and).locale(AppLanguage.isEnglish ? Locale(identifier: "en_GB") : .current))
     }
 
     /// What the others will see, before the user decides.
     var privacyText: String {
         switch description?.scoringRules?.kind {
-        case nil, .rings: return "Everyone in it can see your points and your rings for each day of the competition."
-        case .daily, .workouts: return "Everyone in it can see your activity for each day of the competition."
+        case nil, .rings: return String(localized: "Everyone in it can see your points and your rings for each day of the competition.")
+        case .daily, .workouts: return String(localized: "Everyone in it can see your activity for each day of the competition.")
         }
     }
 
@@ -174,7 +183,7 @@ public class JoinCompetitionViewModel: ObservableObject {
                 limit = CompetitionLimit(reachedBy: Array(competitionManager.competitionOverviews.values),
                                          isUserPro: subscriptionManager.isUserPro)
             } else {
-                errorMessage = "You're not in yet. Check your connection and try again."
+                errorMessage = String(localized: "You're not in yet. Check your connection and try again.", comment: "Joining a competition didn't work")
             }
         }
     }
@@ -187,10 +196,10 @@ public class JoinCompetitionViewModel: ObservableObject {
         } catch SubscriptionError.userCancelled {
             return false
         } catch SubscriptionError.purchasePending {
-            errorMessage = "Your purchase is waiting for approval. Pro starts as soon as it's approved."
+            errorMessage = String(localized: "Your purchase is waiting for approval. Pro starts as soon as it's approved.")
         } catch {
             Logger.traceError(message: "Pro purchase failed", error: error)
-            errorMessage = "The purchase didn't go through. Try again."
+            errorMessage = String(localized: "The purchase didn't go through. Try again.")
         }
         return false
     }

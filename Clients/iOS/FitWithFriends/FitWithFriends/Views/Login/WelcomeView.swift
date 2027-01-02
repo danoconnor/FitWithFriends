@@ -23,7 +23,7 @@ struct WelcomeView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 10) {
                         AppMark(size: 34)
-                        Text("Fit with Friends")
+                        Text(verbatim: "Fit with Friends")
                             .fwfFont(.body, weight: .semibold)
                             .foregroundStyle(Color("Ink"))
                     }
@@ -62,7 +62,7 @@ struct WelcomeView: View {
     @ViewBuilder
     private var signInButtons: some View {
         if viewModel.loginState.isFailed {
-            FWFNotice(title: viewModel.loginState.errorMessage)
+            FWFNotice(title: .verbatim(viewModel.loginState.errorMessage))
                 .accessibilityIdentifier("signInError")
         }
         if viewModel.loginState == .inProgress {
@@ -121,7 +121,7 @@ private struct SampleRaceCard: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Friends Challenge").fwfFont(.name)
                 Spacer(minLength: 8)
-                Text("4 days left").fwfFont(.detail)
+                Text("\(4) days left").fwfFont(.detail)
             }
             RaceLineView(line: RaceLine(standings: standings))
         }

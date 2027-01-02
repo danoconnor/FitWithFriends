@@ -32,7 +32,8 @@ struct RemovePeopleSheet: View {
                 }
             }
         }
-        .alert("Remove \(personToRemove?.shortName ?? "them")?",
+        // The name is gone before the alert is
+        .alert(personToRemove.map { "Remove \($0.shortName)?" } ?? "Remove someone",
                isPresented: Binding(get: { personToRemove != nil }, set: { if !$0 { personToRemove = nil } }),
                presenting: personToRemove) { racer in
             Button("Cancel", role: .cancel) {}

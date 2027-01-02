@@ -40,7 +40,7 @@ struct CompetitionShareCardView: View {
 
             HStack(spacing: 10) {
                 AppMark(size: 30)
-                Text("Fit with Friends")
+                Text(verbatim: "Fit with Friends")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(FWFPalette.medalInk)
                 Spacer(minLength: 8)

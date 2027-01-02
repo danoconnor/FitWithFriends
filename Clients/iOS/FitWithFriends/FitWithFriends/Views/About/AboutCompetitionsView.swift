@@ -9,7 +9,7 @@ import SwiftUI
 
 /// "How competitions work"
 struct AboutCompetitionsView: View {
-    private let steps: [(title: String, text: String)] = [
+    private let steps: [(title: LocalizedStringResource, text: LocalizedStringResource)] = [
         ("Start one", "Tap the blue plus on the home screen, pick a name, a length and what counts, then send friends the link."),
         ("Join one", "Open a friend's invite link on this phone and tap Join. No app yet? The same link shows how to get it."),
         ("Score points", "You get 1 point for each percent of each ring. Passing a goal keeps counting, up to 600 points a day."),
@@ -25,7 +25,7 @@ struct AboutCompetitionsView: View {
             FWFPageTitle(title: "How competitions work")
                 .accessibilityIdentifier("aboutCompetitionsScreen")
             FWFGroup(dividerInset: 20) {
-                ForEach(steps, id: \.title) { step in
+                ForEach(steps, id: \.title.key) { step in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(step.title)
                             .fwfFont(.body, weight: .semibold)

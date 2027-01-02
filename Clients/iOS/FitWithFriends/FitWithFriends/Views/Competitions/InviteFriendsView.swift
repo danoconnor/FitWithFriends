@@ -23,11 +23,11 @@ struct InviteFriendsView: View {
     }
 
     private var details: String {
-        "Starts \(created.days.startsInText()) · \(created.days.lengthText) · \(created.rules.shortName)"
+        "\(created.days.startsInText()) · \(created.days.lengthText) · \(created.rules.shortName)"
     }
 
     private var people: [RaceLineupView.Person] {
-        viewModel.ownRacer.map { [.init(id: $0.userId, initials: $0.initials, name: "You", isYou: true)] } ?? []
+        viewModel.ownRacer.map { [.init(id: $0.userId, initials: $0.initials, name: Racer.you, isYou: true)] } ?? []
     }
 
     var body: some View {
@@ -87,7 +87,7 @@ struct InviteFriendsView: View {
             guard let inviteUrl else { return }
             UIPasteboard.general.url = inviteUrl
             withAnimation { hasCopied = true }
-            AccessibilityNotification.Announcement("Link copied").post()
+            AccessibilityNotification.Announcement(String(localized: "Link copied")).post()
         } label: {
             Label(hasCopied ? "Link copied" : "Copy link", systemImage: hasCopied ? "checkmark" : "link")
         }

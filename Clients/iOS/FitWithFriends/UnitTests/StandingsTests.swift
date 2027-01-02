@@ -265,9 +265,9 @@ final class CompetitionDaysTests: XCTestCase {
 
     func test_start() {
         let days = days(date(12, 18), date(12, 20))
-        XCTAssertEqual(days.startsInText(now: date(12, 15, 9)), "in 3 days")
-        XCTAssertEqual(days.startsInText(now: date(12, 17, 23)), "tomorrow")
-        XCTAssertEqual(days.startsInText(now: date(12, 18, 1)), "today")
+        XCTAssertEqual(days.startsInText(now: date(12, 15, 9)), "Starts in 3 days")
+        XCTAssertEqual(days.startsInText(now: date(12, 17, 23)), "Starts tomorrow")
+        XCTAssertEqual(days.startsInText(now: date(12, 18, 1)), "Starts today")
     }
 
     func test_clocksChanging_doesNotLoseADay() {

@@ -29,6 +29,22 @@ For _fastlane_ installation instructions, see [Installing _fastlane_](https://do
 
 
 
+### watch_screenshots
+
+```sh
+[bundle exec] fastlane watch_screenshots
+```
+
+
+
+### check_listing
+
+```sh
+[bundle exec] fastlane check_listing
+```
+
+
+
 ### release
 
 ```sh

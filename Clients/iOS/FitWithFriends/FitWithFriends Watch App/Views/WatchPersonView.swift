@@ -45,7 +45,9 @@ struct WatchPersonView: View {
                 days
             }
         }
-        .watchTitle(racer.isYou ? (today == nil ? "Your days" : "Your day") : racer.shortName)
+        .watchTitle(racer.isYou
+            ? (today == nil ? String(localized: "Your days") : String(localized: "Your day"))
+            : racer.shortName)
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("watchPersonView")
         .task { await viewModel.load() }
@@ -56,7 +58,7 @@ struct WatchPersonView: View {
             VStack(alignment: .leading, spacing: 8) {
                 if let today {
                     if let summary = today.summary, viewModel.competition?.scoringRules.kind == .rings { rings(summary) }
-                    score("+\(ScoringValueFormatter.formatCompact(today.score, unit: viewModel.unit))", label: unitLabel(beside: "today"))
+                    score("+\(ScoringValueFormatter.formatCompact(today.score, unit: viewModel.unit))", label: todayLabel)
                 } else {
                     score(ScoringValueFormatter.formatCompact(racer.score, unit: viewModel.unit), label: ScoringValueFormatter.longUnitName(viewModel.unit))
                 }
@@ -81,14 +83,28 @@ struct WatchPersonView: View {
     }
 
     /// Points need no unit beside them: "+267 today", but "+6,240 steps today".
-    private func unitLabel(beside word: String) -> String {
-        viewModel.unit == .points ? word : "\(ScoringValueFormatter.unitName(viewModel.unit)) \(word)"
+    private var todayLabel: String {
+        viewModel.unit == .points
+            ? String(localized: "today", comment: "Under today's number of steps")
+            : String(localized: "\(ScoringValueFormatter.unitName(viewModel.unit)) today", comment: "A unit, beside today's score: 'steps today'")
     }
 
     private func score(_ value: String, label: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(value).watchFont(30, weight: .bold, design: .rounded).monospacedDigit()
-            Text(label).watchFont(16, weight: .medium)
+        let amount = Text(value).monospacedDigit()
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                amount.watchFont(30, weight: .bold, design: .rounded)
+                Text(label).watchFont(16, weight: .medium)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                amount.watchFont(25, weight: .bold, design: .rounded)
+                Text(label).watchFont(13, weight: .medium)
+            }
+            // "pas aujourd’hui" on a small watch
+            VStack(alignment: .leading, spacing: 0) {
+                amount.watchFont(30, weight: .bold, design: .rounded)
+                Text(label).watchFont(16, weight: .medium)
+            }
         }
         .lineLimit(1)
         .minimumScaleFactor(0.6)
@@ -98,9 +114,9 @@ struct WatchPersonView: View {
     /// "Yesterday", "Sunday" for the last week, then "Dec 13"
     private func name(of date: Date) -> String {
         let calendar = Calendar.current
-        if calendar.isDateInYesterday(date) { return "Yesterday" }
+        if calendar.isDateInYesterday(date) { return String(localized: "Yesterday") }
         let daysAgo = calendar.dateComponents([.day], from: date, to: calendar.startOfDay(for: Date())).day ?? 0
-        return daysAgo < 7 ? date.formatted(.dateTime.weekday(.wide)) : date.fwfMonthDay
+        return (daysAgo < 7 ? date.formatted(.dateTime.weekday(.wide)) : date.fwfMonthDay).startingWithCapital
     }
 
     private func rings(_ summary: DailySummary) -> some View {
@@ -123,22 +139,23 @@ struct WatchPersonView: View {
 
     private func ringNumbers(_ summary: DailySummary) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            ringNumber(FWFPalette.moveRing, "Move", summary.caloriesBurned, summary.caloriesGoal)
-            ringNumber(FWFPalette.exerciseRing, "Exercise", summary.exerciseTime, summary.exerciseTimeGoal)
-            ringNumber(FWFPalette.standRing, "Stand", summary.standTime, summary.standTimeGoal)
+            ringNumber(FWFPalette.moveRing, ScoringRing.calories.displayName, summary.caloriesBurned, summary.caloriesGoal)
+            ringNumber(FWFPalette.exerciseRing, ScoringRing.exercise.displayName, summary.exerciseTime, summary.exerciseTimeGoal)
+            ringNumber(FWFPalette.standRing, ScoringRing.stand.displayName, summary.standTime, summary.standTimeGoal)
         }
     }
 
     private func ringNumber(_ color: Color, _ name: String, _ value: UInt, _ goal: UInt) -> some View {
-        HStack(spacing: 6) {
+        let goalText = String(localized: "of \(goal.formatted())", comment: "A goal, after an amount: 'of 500'")
+        return HStack(spacing: 6) {
             Circle().fill(color).frame(width: 8, height: 8)
-            (Text(value.formatted()).fontWeight(.bold) + Text(" of \(goal.formatted())").foregroundStyle(WatchPalette.secondaryText))
+            (Text(value.formatted()).fontWeight(.bold) + Text(verbatim: " \(goalText)").foregroundStyle(WatchPalette.secondaryText))
                 .watchFont(15)
                 .monospacedDigit()
                 .lineLimit(1)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(name), \(value.formatted()) of \(goal.formatted())")
+        .accessibilityLabel(Text(verbatim: "\(name), \(value.formatted()) \(goalText)"))
     }
 }
 

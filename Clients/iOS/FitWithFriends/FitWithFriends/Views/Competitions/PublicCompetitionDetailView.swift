@@ -85,7 +85,7 @@ struct PublicCompetitionDetailView: View {
 
     var body: some View {
         FWFPage {
-            FWFPageTitle(title: viewModel.name, subtitle: subtitle)
+            FWFPageTitle(title: .verbatim(viewModel.name), subtitle: subtitle)
                 .accessibilityIdentifier("publicCompetitionDetailScreen")
 
             if let overview = viewModel.overview {
@@ -117,9 +117,12 @@ struct PublicCompetitionDetailView: View {
     private var days: CompetitionDays? { viewModel.overview?.days ?? viewModel.competition?.days }
 
     private var subtitle: String {
-        guard let days else { return "Open to anyone" }
-        let hasStarted = Date() >= days.firstDay
-        return "Open to anyone · \(hasStarted ? "ends \(days.lastDay.fwfWeekdayMonthDay)" : "starts \(days.firstDay.fwfWeekdayMonthDay)")"
+        let openText = String(localized: "Open to anyone")
+        guard let days else { return openText }
+        let dateText = Date() >= days.firstDay
+            ? String(localized: "Ends \(days.lastDay.fwfWeekdayMonthDay)", comment: "A date: 'Ends Dec 22'")
+            : String(localized: "Starts \(days.firstDay.fwfWeekdayMonthDay)", comment: "A weekday or a date: 'Starts Friday', 'Starts Jan 18'")
+        return "\(openText) · \(dateText.inMidSentence)"
     }
 
     @ViewBuilder
@@ -134,7 +137,7 @@ struct PublicCompetitionDetailView: View {
         if standings.count > 0 {
             FWFSectionHeader(standings.hasScores ? "Standings, in \(ScoringValueFormatter.longUnitName(overview.scoringUnit))" : "Who's in") {
                 if standings.count > Self.peopleShown {
-                    FWFTextButton("See all \(standings.count.formatted())", action: onSeeAll)
+                    FWFTextButton("See all \(standings.count)", action: onSeeAll)
                         .accessibilityIdentifier("seeAllStandingsButton")
                 }
             }
@@ -174,7 +177,7 @@ struct PublicCompetitionDetailView: View {
         }
     }
 
-    private func footnote(_ text: String) -> some View {
+    private func footnote(_ text: LocalizedStringResource) -> some View {
         Text(text)
             .fwfFont(.caption)
             .foregroundStyle(Color("InkSoft"))
@@ -191,9 +194,9 @@ private struct PublicRaceCard: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var peopleText: String {
-        let count = standings.count
-        let people = count == 1 ? "1 person" : "\(count.formatted()) people"
-        return competition.hasCompetitionStarted ? "\(people) racing" : "\(people) in"
+        competition.hasCompetitionStarted
+            ? String(localized: "\(standings.count) people racing", comment: "In a public competition that's going on")
+            : String(localized: "\(standings.count) people in", comment: "In a public competition that hasn't started")
     }
 
     var body: some View {
@@ -201,7 +204,7 @@ private struct PublicRaceCard: View {
             FWFAdaptiveStack(verticalAlignment: .firstTextBaseline) {
                 Text(peopleText).fwfFont(.heading)
                 Spacer(minLength: 0)
-                Text(competition.hasCompetitionStarted ? competition.days.leftText() : "Starts \(competition.days.startText())")
+                Text(competition.hasCompetitionStarted ? competition.days.leftText() : competition.days.startText())
                     .fwfFont(.detail, weight: .semibold)
             }
             if standings.hasScores, standings.count > 1, !dynamicTypeSize.isAccessibilitySize {

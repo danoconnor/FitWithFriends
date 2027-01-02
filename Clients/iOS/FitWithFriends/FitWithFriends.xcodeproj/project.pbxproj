@@ -226,7 +226,6 @@
 		B973B7B3B52950118F6F3595 /* MockUtilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B1CBEB927C1C0CC0008C72A /* MockUtilities.swift */; };
 		BA0255286EADD9BAFF280D75 /* ICompetitionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B0879752BB2541B0073AB09 /* ICompetitionService.swift */; };
 		BD11585A76CA0FC5EB342F9A /* EmptyResponse.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B99FC12256A1BDE00673133 /* EmptyResponse.swift */; };
-		BD703BA712449E3E165A8059 /* WatchScreenshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C9B5930EAC8B91A95D66C52 /* WatchScreenshotTests.swift */; };
 		C18728922D6C5B5B527EFEBF /* WatchRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0999F51550A2206F6E388BF4 /* WatchRootView.swift */; };
 		C2FB29753DE5DE9FF95484ED /* Colors.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 0BF759C425B67CD00098AE13 /* Colors.xcassets */; };
 		C4D30A7156A45134FEB470D3 /* CompetitionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BBD789B259A4BB600E08EB2 /* CompetitionService.swift */; };
@@ -237,7 +236,6 @@
 		D4090DC1D7D8F99F1BAC0460 /* ServerEnvironmentManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BCF648A2BCC25CC004E98C7 /* ServerEnvironmentManager.swift */; };
 		D576AA6A9E54D4B85B4A58B3 /* JSONEncoder+Extension.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B8445D1275C22E100F78480 /* JSONEncoder+Extension.swift */; };
 		D602A7FB9735034932097374 /* CompetitionsPagerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CED68BFE1F17CE886E0B7406 /* CompetitionsPagerView.swift */; };
-		D6923DE37581B63FD973B915 /* SnapshotTesting in Frameworks */ = {isa = PBXBuildFile; productRef = F934DAE56753000B8141E2E0 /* SnapshotTesting */; };
 		D97F6CFC3863DFFD9B8D0189 /* MockCompetitionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B47A23A279CB5B200C2970E /* MockCompetitionService.swift */; };
 		7C1E5A0000000000000000A3 /* CompetitionsLoadFailedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C1E5A0000000000000000A1 /* CompetitionsLoadFailedView.swift */; };
 		D9CC17C4DE2C98AE3A7F24ED /* NoCompetitionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42E105028519EF7F16754AB2 /* NoCompetitionsView.swift */; };
@@ -304,6 +302,7 @@
 		FWF000020000000000000115 /* CompetitionEndedAlertTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FWF000020000000000000114 /* CompetitionEndedAlertTests.swift */; };
 		FWF000020000000000000116 /* CompetitionEndAlertViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FWF000020000000000000117 /* CompetitionEndAlertViewModel.swift */; };
 		WATCHUI00000000000000B1 /* WatchUITestBase.swift in Sources */ = {isa = PBXBuildFile; fileRef = WATCHUI00000000000000B0 /* WatchUITestBase.swift */; };
+		F2D15A7C0E4B4A7E9C3B5D22 /* WatchScreenshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2D15A7C0E4B4A7E9C3B5D21 /* WatchScreenshotTests.swift */; };
 		WATCHUI00000000000000B3 /* WatchHomeScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = WATCHUI00000000000000B2 /* WatchHomeScreenTests.swift */; };
 		WATCHUI00000000000000B5 /* WatchCompetitionDetailTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = WATCHUI00000000000000B4 /* WatchCompetitionDetailTests.swift */; };
 		WATCHUI00000000000000C1 /* UITestingWatchObjectGraph.swift in Sources */ = {isa = PBXBuildFile; fileRef = WATCHUI00000000000000C0 /* UITestingWatchObjectGraph.swift */; };
@@ -371,6 +370,14 @@
 		F2120424C674F1194D4E8863 /* ConfettiPattern.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2D90740F416D19D05ACA777 /* ConfettiPattern.swift */; };
 		F2AE24BA436D4DE5BF78395F /* WatchCompetitionSummaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2C31CDD537C0A7E17813044 /* WatchCompetitionSummaryTests.swift */; };
 		F2BC22C82973873A98E69EBA /* BrandColorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2EABF330F0F47C6ED4DBF57 /* BrandColorTests.swift */; };
+		F2A5BA424FE0B49A75720DC9 /* AppLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2DB1E5DFECC1D223762862D /* AppLanguage.swift */; };
+		F22DF707992497A8898D7A53 /* AppLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2DB1E5DFECC1D223762862D /* AppLanguage.swift */; };
+		F22AE4234C55024D5EDBB09F /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = F28BC167562678CE63BDCF67 /* Localizable.xcstrings */; };
+		F268E56F283CED6BF8B32A47 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = F28BC167562678CE63BDCF67 /* Localizable.xcstrings */; };
+		F276769829CFE5B1444ACD1D /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = F240521EFB76A820228CEEA0 /* InfoPlist.xcstrings */; };
+		F209E860FBD7D74F0284DDDB /* LocalizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2EC16A9A17E76CED3559872 /* LocalizationTests.swift */; };
+		F2E3669A4EC49E28E11AD53F /* ScreenshotNames.swift in Sources */ = {isa = PBXBuildFile; fileRef = F280CA94B3CEF0C155031C0B /* ScreenshotNames.swift */; };
+		F2AB313323F752ED8196F6E1 /* ScreenshotNames.swift in Sources */ = {isa = PBXBuildFile; fileRef = F280CA94B3CEF0C155031C0B /* ScreenshotNames.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -586,7 +593,6 @@
 		636DC4289BCBA554809D445E /* FitWithFriends Watch App Tests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "FitWithFriends Watch App Tests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		67A0E0255290448AB9D8BAA4 /* Info-Release.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info-Release.plist"; sourceTree = "<group>"; };
 		6EBB03229B6E9623F4DE5CAA /* SignedOutView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SignedOutView.swift; sourceTree = "<group>"; };
-		7C9B5930EAC8B91A95D66C52 /* WatchScreenshotTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WatchScreenshotTests.swift; sourceTree = "<group>"; };
 		8145D8DFF3C61DE2EAF35EF4 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/WatchOS.platform/Developer/SDKs/WatchOS11.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		9D7C80395F30BDD8142CFDAE /* CompetitionCardView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CompetitionCardView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6000000000001 /* DailySummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailySummary.swift; sourceTree = "<group>"; };
@@ -648,6 +654,7 @@
 		FWF000020000000000000117 /* CompetitionEndAlertViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompetitionEndAlertViewModel.swift; sourceTree = "<group>"; };
 		WATCHUI00000000000000A1 /* FitWithFriends Watch App UITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "FitWithFriends Watch App UITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		WATCHUI00000000000000B0 /* WatchUITestBase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchUITestBase.swift; sourceTree = "<group>"; };
+		F2D15A7C0E4B4A7E9C3B5D21 /* WatchScreenshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchScreenshotTests.swift; sourceTree = "<group>"; };
 		WATCHUI00000000000000B2 /* WatchHomeScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchHomeScreenTests.swift; sourceTree = "<group>"; };
 		WATCHUI00000000000000B4 /* WatchCompetitionDetailTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchCompetitionDetailTests.swift; sourceTree = "<group>"; };
 		WATCHUI00000000000000C0 /* UITestingWatchObjectGraph.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITestingWatchObjectGraph.swift; sourceTree = "<group>"; };
@@ -697,6 +704,11 @@
 		F2780A9191EF83B16AED7261 /* WatchLoadingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchLoadingView.swift; sourceTree = "<group>"; };
 		F2C31CDD537C0A7E17813044 /* WatchCompetitionSummaryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchCompetitionSummaryTests.swift; sourceTree = "<group>"; };
 		F2EABF330F0F47C6ED4DBF57 /* BrandColorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrandColorTests.swift; sourceTree = "<group>"; };
+		F2DB1E5DFECC1D223762862D /* AppLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLanguage.swift; sourceTree = "<group>"; };
+		F28BC167562678CE63BDCF67 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		F240521EFB76A820228CEEA0 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
+		F2EC16A9A17E76CED3559872 /* LocalizationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizationTests.swift; sourceTree = "<group>"; };
+		F280CA94B3CEF0C155031C0B /* ScreenshotNames.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotNames.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -712,7 +724,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				D6923DE37581B63FD973B915 /* SnapshotTesting in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -812,6 +823,7 @@
 				F27A2792BD44C2ECEF455810 /* CompetitionModelsTests.swift */,
 				F2F90CC28D0FCAED62689BE8 /* JoinAndSignInTests.swift */,
 				F2EABF330F0F47C6ED4DBF57 /* BrandColorTests.swift */,
+				F2EC16A9A17E76CED3559872 /* LocalizationTests.swift */,
 			);
 			path = UnitTests;
 			sourceTree = "<group>";
@@ -992,6 +1004,8 @@
 				0B99FBD1256A016900673133 /* Assets.xcassets */,
 				0B35971E256B4506006D956A /* FitWithFriends.entitlements */,
 				0B99FBD6256A016900673133 /* Info-Debug.plist */,
+				F28BC167562678CE63BDCF67 /* Localizable.xcstrings */,
+				F240521EFB76A820228CEEA0 /* InfoPlist.xcstrings */,
 				67A0E0255290448AB9D8BAA4 /* Info-Release.plist */,
 				0B99FBD3256A016900673133 /* Preview Content */,
 			);
@@ -1018,6 +1032,7 @@
 				0B99FBFA256A096200673133 /* Logging */,
 				0B99FBE3256A048500673133 /* Networking */,
 				F2DEE33E5D17F83FF706CF08 /* FWFPalette.swift */,
+				F2DB1E5DFECC1D223762862D /* AppLanguage.swift */,
 			);
 			path = Utilities;
 			sourceTree = "<group>";
@@ -1304,7 +1319,6 @@
 				FA97B7481BA2FE74AE5DCB40 /* WatchRefreshThrottleTests.swift */,
 				C6D6991E6D69224EB6A77B84 /* CompetitionsPagerViewModelTests.swift */,
 				3FB4B85E40ED05E11C83DD48 /* WatchObjectGraphTests.swift */,
-				7C9B5930EAC8B91A95D66C52 /* WatchScreenshotTests.swift */,
 				F2C31CDD537C0A7E17813044 /* WatchCompetitionSummaryTests.swift */,
 			);
 			name = "FitWithFriends Watch App Tests";
@@ -1348,6 +1362,7 @@
 			children = (
 				WATCHUI00000000000000B0 /* WatchUITestBase.swift */,
 				WATCHUI00000000000000B2 /* WatchHomeScreenTests.swift */,
+				F2D15A7C0E4B4A7E9C3B5D21 /* WatchScreenshotTests.swift */,
 				WATCHUI00000000000000B4 /* WatchCompetitionDetailTests.swift */,
 			);
 			name = "FitWithFriends Watch App UITests";
@@ -1367,6 +1382,7 @@
 				FWF0000200000000000000E6 /* ScreenshotTests.swift */,
 				FWF0000200000000000000E8 /* SnapshotHelper.swift */,
 				FWF000020000000000000114 /* CompetitionEndedAlertTests.swift */,
+				F280CA94B3CEF0C155031C0B /* ScreenshotNames.swift */,
 			);
 			path = UITests;
 			sourceTree = "<group>";
@@ -1424,7 +1440,6 @@
 			);
 			name = FitWithFriends_UnitTests;
 			packageProductDependencies = (
-				F934DAE56753000B8141E2E0 /* SnapshotTesting */,
 			);
 			productName = FitWithFriends_UnitTests;
 			productReference = 0B08797D2BB3A8E80073AB09 /* FitWithFriends_UnitTests.xctest */;
@@ -1568,12 +1583,21 @@
 			knownRegions = (
 				en,
 				Base,
+				es,
+				pt,
+				de,
+				ja,
+				fr,
+				ko,
+				id,
+				tr,
+				it,
+				"zh-Hant",
 			);
 			mainGroup = 0B99FBC1256A016900673133;
 			packageReferences = (
 				0B47A21E279C893100C2970E /* XCRemoteSwiftPackageReference "CocoaLumberjack" */,
 				0B2A5AF92F8804C100361436 /* XCRemoteSwiftPackageReference "ConfettiSwiftUI" */,
-				CC8CA3844F8790D666768769 /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */,
 			);
 			productRefGroup = 0B99FBCB256A016900673133 /* Products */;
 			projectDirPath = "";
@@ -1601,6 +1625,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F276769829CFE5B1444ACD1D /* InfoPlist.xcstrings in Resources */,
+				F22AE4234C55024D5EDBB09F /* Localizable.xcstrings in Resources */,
 				0B2A5A7E2F849A0A00361436 /* PrivacyInfo.xcprivacy in Resources */,
 				0BF759C525B67CD00098AE13 /* Colors.xcassets in Resources */,
 				0B99FBD5256A016900673133 /* Preview Assets.xcassets in Resources */,
@@ -1614,6 +1640,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F268E56F283CED6BF8B32A47 /* Localizable.xcstrings in Resources */,
 				678D4FE9D6367A452DF10E41 /* Assets.xcassets in Resources */,
 				C2FB29753DE5DE9FF95484ED /* Colors.xcassets in Resources */,
 			);
@@ -1702,7 +1729,6 @@
 				FWF0000200000000000000CA /* SubscriptionAndPublicCompetitionTests.swift in Sources */,
 				FWF00002000000000000010C /* AppVersionManagerTests.swift in Sources */,
 				FWF000020000000000000113 /* CompetitionEndAlertViewModelTests.swift in Sources */,
-				BD703BA712449E3E165A8059 /* WatchScreenshotTests.swift in Sources */,
 				A1B2C3D4E5F6000000000012 /* ScoringRulesTests.swift in Sources */,
 				A1B2C3D4E5F6000000000014 /* CompetitionWireFormatTests.swift in Sources */,
 				A1B2C3D4E5F6000000000016 /* CompetitionServiceTests.swift in Sources */,
@@ -1714,6 +1740,7 @@
 				F2F37AA73605C23EA6F9B56B /* CompetitionModelsTests.swift in Sources */,
 				F202F49EF751B2B295414F41 /* JoinAndSignInTests.swift in Sources */,
 				F2BC22C82973873A98E69EBA /* BrandColorTests.swift in Sources */,
+				F209E860FBD7D74F0284DDDB /* LocalizationTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1933,6 +1960,7 @@
 				F2202023540EDC6051558B6A /* WatchStyle.swift in Sources */,
 				F20E24B9EDE537B584B1F1C8 /* WatchPersonView.swift in Sources */,
 				F24C96770716481680BDF141 /* WatchLoadingView.swift in Sources */,
+				F2A5BA424FE0B49A75720DC9 /* AppLanguage.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2033,6 +2061,7 @@
 				F25BC7704CD9939F9751E8BC /* PersonViewModel.swift in Sources */,
 				F242CE9F1A021F004877BF97 /* DailyStats.swift in Sources */,
 				F2120424C674F1194D4E8863 /* ConfettiPattern.swift in Sources */,
+				F22DF707992497A8898D7A53 /* AppLanguage.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2061,6 +2090,7 @@
 				FWF0000200000000000000E7 /* ScreenshotTests.swift in Sources */,
 				FWF0000200000000000000E9 /* SnapshotHelper.swift in Sources */,
 				FWF000020000000000000115 /* CompetitionEndedAlertTests.swift in Sources */,
+				F2E3669A4EC49E28E11AD53F /* ScreenshotNames.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2070,6 +2100,8 @@
 			files = (
 				WATCHUI00000000000000B1 /* WatchUITestBase.swift in Sources */,
 				WATCHUI00000000000000B3 /* WatchHomeScreenTests.swift in Sources */,
+				F2D15A7C0E4B4A7E9C3B5D22 /* WatchScreenshotTests.swift in Sources */,
+				F2AB313323F752ED8196F6E1 /* ScreenshotNames.swift in Sources */,
 				WATCHUI00000000000000B5 /* WatchCompetitionDetailTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -2127,6 +2159,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 4;
 				VALIDATE_PRODUCT = YES;
@@ -2325,6 +2358,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.danoconnor.FitWithFriends;
 				PRODUCT_NAME = "Fit with Friends";
+				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -2350,6 +2384,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.danoconnor.FitWithFriends;
 				PRODUCT_NAME = "Fit with Friends";
+				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -2381,6 +2416,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 4;
 				WATCHOS_DEPLOYMENT_TARGET = 11.0;
@@ -2586,14 +2622,6 @@
 				minimumVersion = 3.0.0;
 			};
 		};
-		CC8CA3844F8790D666768769 /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/pointfreeco/swift-snapshot-testing";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 1.17.0;
-			};
-		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -2606,11 +2634,6 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 0B47A21E279C893100C2970E /* XCRemoteSwiftPackageReference "CocoaLumberjack" */;
 			productName = CocoaLumberjackSwift;
-		};
-		F934DAE56753000B8141E2E0 /* SnapshotTesting */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = CC8CA3844F8790D666768769 /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */;
-			productName = SnapshotTesting;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

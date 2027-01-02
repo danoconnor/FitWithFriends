@@ -20,7 +20,7 @@ struct ProUpgradeView: View {
         self.subscriptionManager = subscriptionManager
     }
 
-    private let benefits: [(icon: String, title: String, detail: String)] = [
+    private let benefits: [(icon: String, title: LocalizedStringResource, detail: LocalizedStringResource)] = [
         ("trophy", "Up to 10 competitions at once", "Free runs one at a time"),
         ("globe", "Join public competitions", "A new leaderboard every week"),
         ("shoeprints.fill", "Score steps or workouts", "Free scores activity rings"),
@@ -29,8 +29,8 @@ struct ProUpgradeView: View {
 
     var body: some View {
         FWFTaskSheet(onClose: { dismiss() }) {
-            FWFProChip(text: "Fit with Friends Pro")
-            (Text("Make this ") + Text("actually").foregroundStyle(Color("Brand")) + Text(" competitive."))
+            FWFProChip(text: .verbatim("Fit with Friends Pro"))
+            Text(AttributedString(localized: "Make this **actually** competitive.", emphasis: Color("Brand")))
                 .fwfFont(.display)
                 .foregroundStyle(Color("Ink"))
                 .fixedSize(horizontal: false, vertical: true)
@@ -38,8 +38,8 @@ struct ProUpgradeView: View {
                 .accessibilityIdentifier("proUpgradeScreen")
 
             FWFGroup {
-                ForEach(benefits, id: \.title) { benefit in
-                    FWFRow(benefit.title, subtitle: benefit.detail) {
+                ForEach(benefits, id: \.title.key) { benefit in
+                    FWFRow(String(localized: benefit.title), subtitle: String(localized: benefit.detail)) {
                         FWFIconTile(icon: benefit.icon)
                     }
                     .accessibilityElement(children: .combine)
@@ -54,7 +54,7 @@ struct ProUpgradeView: View {
                 .padding(.horizontal, 4)
         } footer: {
             if let errorMessage {
-                FWFNotice(title: errorMessage)
+                FWFNotice(title: .verbatim(errorMessage))
             }
             FWFButton("Start Pro for \(subscriptionManager.proMonthlyPrice) a month", isBusy: isPurchasing) {
                 Task { await purchase() }
@@ -82,10 +82,10 @@ struct ProUpgradeView: View {
         } catch SubscriptionError.userCancelled {
             // They changed their mind, so there's nothing to tell them
         } catch SubscriptionError.purchasePending {
-            errorMessage = "Your purchase is waiting for approval. Pro starts as soon as it's approved."
+            errorMessage = String(localized: "Your purchase is waiting for approval. Pro starts as soon as it's approved.")
         } catch {
             Logger.traceError(message: "Pro purchase failed", error: error)
-            errorMessage = "The purchase didn't go through. Try again."
+            errorMessage = String(localized: "The purchase didn't go through. Try again.")
         }
     }
 
@@ -98,11 +98,11 @@ struct ProUpgradeView: View {
             if subscriptionManager.isUserPro {
                 dismiss()
             } else {
-                errorMessage = "We couldn't find an active Pro subscription on your Apple Account."
+                errorMessage = String(localized: "We couldn't find an active Pro subscription on your Apple Account.")
             }
         } catch {
             Logger.traceError(message: "Restore failed", error: error)
-            errorMessage = "The restore didn't go through. Try again."
+            errorMessage = String(localized: "The restore didn't go through. Try again.")
         }
     }
 }

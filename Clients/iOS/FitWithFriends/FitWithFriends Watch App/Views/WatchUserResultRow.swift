@@ -20,7 +20,7 @@ struct WatchUserResultRow: View {
         HStack(spacing: 8) {
             if showsPlace {
                 let medal = FWFPalette.medal(for: racer.place)
-                Text("\(racer.place)")
+                Text(verbatim: "\(racer.place)")
                     .font(.system(size: medalSize * 0.6, weight: .bold, design: .rounded))
                     .foregroundStyle(medal == nil ? WatchPalette.secondaryText : FWFPalette.medalInk)
                     .frame(minWidth: medalSize, minHeight: medalSize)
@@ -53,7 +53,7 @@ struct WatchUserResultRow: View {
     }
 
     private func name(size: CGFloat) -> some View {
-        Text(racer.isYou ? "You" : racer.shortName)
+        Text(racer.shortListName)
             .watchFont(size, weight: racer.isYou ? .bold : .medium)
     }
 

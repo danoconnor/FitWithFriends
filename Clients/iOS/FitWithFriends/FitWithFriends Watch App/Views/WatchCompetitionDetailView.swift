@@ -30,14 +30,14 @@ struct WatchCompetitionDetailView: View {
                 }
             } header: {
                 if standings.unit != .points {
-                    Text("In \(ScoringValueFormatter.longUnitName(standings.unit))")
+                    Text("In \(ScoringValueFormatter.longUnitName(standings.unit))", comment: "What the scores below are counted in: 'In steps'")
                         .watchFont(15)
                         .foregroundStyle(WatchPalette.secondaryText)
                         .textCase(nil)
                 }
             }
         }
-        .watchTitle("Standings")
+        .watchTitle(String(localized: "Standings"))
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("competitionDetailView")
     }

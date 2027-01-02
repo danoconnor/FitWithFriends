@@ -157,19 +157,21 @@ public enum ScoringUnit: String, Codable {
 public extension ScoringRing {
     var displayName: String {
         switch self {
-        case .calories: return "Move"
-        case .exercise: return "Exercise"
-        case .stand: return "Stand"
+        case .calories: return String(localized: "Move", comment: "Apple's name for the red Activity ring")
+        case .exercise: return String(localized: "Exercise", comment: "Apple's name for the green Activity ring")
+        case .stand: return String(localized: "Stand", comment: "Apple's name for the blue Activity ring")
         }
     }
 }
 
 extension ScoringRing {
-    var unitName: String {
+    /// An amount of this ring with its unit: "450 cal", "36 min", "9 hr".
+    func text(for amount: some BinaryInteger) -> String {
+        let number = amount.formatted()
         switch self {
-        case .calories: return "cal"
-        case .exercise: return "min"
-        case .stand: return "hr"
+        case .calories: return String(localized: "\(number) cal", comment: "Kilocalories, shortened")
+        case .exercise: return String(localized: "\(number) min", comment: "Minutes, shortened")
+        case .stand: return String(localized: "\(number) hr", comment: "Hours, shortened")
         }
     }
 }

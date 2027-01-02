@@ -313,36 +313,39 @@ class CompetitionEndAlertViewModel: ObservableObject {
     private var finishedCount: Int { recapCompetitions.count + olderResultsCount }
 
     /// "3 competitions finished."
-    var recapHeadline: String { "\(finishedCount) competitions finished." }
+    var recapHeadline: String { String(localized: "\(finishedCount) competitions finished.", comment: "Always 2 or more") }
 
     /// The same for very large text, where the long word doesn't fit on a line.
-    var shortRecapHeadline: String { "\(finishedCount) finished." }
+    var shortRecapHeadline: String { String(localized: "\(finishedCount) finished.", comment: "A number of competitions, always 2 or more") }
 
     /// The second line of the recap headline, about the best thing that happened.
     var recapAccent: String {
         let results = recapResults
         let wins = results.filter(\.won).count
-        if wins > 0 { return "You won \(Self.spelledOut(wins))." }
+        if wins > 0 { return String(localized: "You won \(Self.spelledOut(wins)).", comment: "How many competitions the user won. The number is a word only in English: 'You won two.'") }
 
         // Third of three isn't something to cheer about
         let podiums = results.filter { $0.isOnPodium && $0.outcome == .mid && $0.standings.hasScores }.count
         if podiums > 0 {
-            let count = Self.spelledOut(podiums)
-            return "\(count.prefix(1).uppercased() + count.dropFirst()) podium finish\(podiums == 1 ? "" : "es")."
+            let word = Self.spelledOut(podiums)
+            let count = word.prefix(1).uppercased() + word.dropFirst()
+            return podiums == 1
+                ? String(localized: "\(count) podium finish.", comment: "Places in the top three. The number is 1, as a word only in English: 'One podium finish.'")
+                : String(localized: "\(count) podium finishes.", comment: "Places in the top three. The number is 2 or more, as a word only in English: 'Two podium finishes.'")
         }
-        return "Every day counts."
+        return String(localized: "Every day counts.")
     }
 
     /// Points to the results that were too old to list, or nil when there are none.
     var olderResultsNote: String? {
-        switch olderResultsCount {
-        case 0: return nil
-        case 1: return "1 older result is under Finished on your home screen."
-        default: return "\(olderResultsCount) older results are under Finished on your home screen."
-        }
+        olderResultsCount == 0
+            ? nil
+            : String(localized: "\(olderResultsCount) older results are under Finished on your home screen.", comment: "'Finished' is a heading on the home screen")
     }
 
+    /// "two" in English. In other languages the word can depend on what's counted, so they get "2".
     private static func spelledOut(_ number: Int) -> String {
+        guard AppLanguage.isEnglish else { return number.formatted() }
         let formatter = NumberFormatter()
         formatter.locale = Locale(identifier: "en_US")
         formatter.numberStyle = .spellOut

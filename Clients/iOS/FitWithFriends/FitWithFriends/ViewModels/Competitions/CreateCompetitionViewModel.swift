@@ -127,14 +127,18 @@ public class CreateCompetitionViewModel: ObservableObject {
     /// A name that fits the length and what counts.
     var suggestedName: String {
         switch ruleKind {
-        case .workouts: return "Workout Wars"
-        case .daily: return dailyMetric == .steps ? "Step Streak" : "Go the Distance"
+        case .workouts: return String(localized: "Workout Wars", comment: "The suggested name of a new competition, which people can change")
+        case .daily: return dailyMetric == .steps
+            ? String(localized: "Step Streak", comment: "The suggested name of a new competition, which people can change")
+            : String(localized: "Go the Distance", comment: "The suggested name of a new competition, which people can change")
         case .rings:
             switch dayCount {
-            case ...4: return days.contains(where: calendar.isDateInWeekend) ? "Quick Weekend" : "Quick Sprint"
-            case 5 ... 10: return "Friends Challenge"
-            case 11 ... 20: return "Ring Rumble"
-            default: return "Monthly Showdown"
+            case ...4: return days.contains(where: calendar.isDateInWeekend)
+                ? String(localized: "Quick Weekend", comment: "The suggested name of a new competition, which people can change")
+                : String(localized: "Quick Sprint", comment: "The suggested name of a new competition, which people can change")
+            case 5 ... 10: return String(localized: "Friends Challenge", comment: "The suggested name of a new competition, which people can change")
+            case 11 ... 20: return String(localized: "Ring Rumble", comment: "The suggested name of a new competition, which people can change")
+            default: return String(localized: "Monthly Showdown", comment: "The suggested name of a new competition, which people can change")
             }
         }
     }
@@ -223,24 +227,27 @@ public class CreateCompetitionViewModel: ObservableObject {
     }
 
     /// "1 point a percent, up to 600 a day"
-    var ringsText: String { "1 point a percent, up to \((rules.dailyLimit ?? includedRings.count * 200).formatted()) a day" }
+    var ringsText: String {
+        let limit = (rules.dailyLimit ?? includedRings.count * 200).formatted()
+        return String(localized: "1 point a percent, up to \(limit) a day", comment: "How Activity rings are scored. The number is the most points for one day.")
+    }
 
     /// Under "Extra rules"
     var extraRulesText: String {
         switch (hasGoalFloor, hasDailyLimit) {
-        case (false, false): return "Fair goals and a daily limit: off"
-        case (true, false): return "Goal floor"
-        case (false, true): return "At most \(dailyLimit.formatted()) points a day"
-        case (true, true): return "Goal floor, and at most \(dailyLimit.formatted()) points a day"
+        case (false, false): return String(localized: "Fair goals and a daily limit: off", comment: "Under 'Extra rules': neither of the two is used")
+        case (true, false): return String(localized: "Goal floor", comment: "A rule: ring goals lower than this are scored as if they were this")
+        case (false, true): return String(localized: "At most \(dailyLimit.formatted()) points a day")
+        case (true, true): return String(localized: "Goal floor, and at most \(dailyLimit.formatted()) points a day")
         }
     }
 
     /// "Any", "Running" or "3 types"
     var workoutTypesText: String {
         switch workoutTypes.count {
-        case 0: return "Any"
-        case 1: return workoutTypes.first.flatMap(WorkoutActivityTypeCatalog.displayName) ?? "1 type"
-        default: return "\(workoutTypes.count) types"
+        case 0: return String(localized: "Any", comment: "Any type of workout counts")
+        case 1: return workoutTypes.first.flatMap(WorkoutActivityTypeCatalog.displayName) ?? ""
+        default: return String(localized: "\(workoutTypes.count) types", comment: "Types of workout, always 2 or more")
         }
     }
 
@@ -261,13 +268,13 @@ public class CreateCompetitionViewModel: ObservableObject {
     /// Under the button, when Pro is needed.
     var proNote: String? {
         guard limit == nil, let proFeature else { return nil }
-        let price = "\(subscriptionManager.proMonthlyPrice) a month"
+        let price = subscriptionManager.proMonthlyPrice
         switch proFeature {
-        case .steps: return "Steps need Pro, \(price). Rings are free."
-        case .distance: return "Distance needs Pro, \(price). Rings are free."
-        case .workouts: return "Workouts need Pro, \(price). Rings are free."
-        case .someRings: return "Choosing rings needs Pro, \(price). All three are free."
-        case .extraRules: return "Extra rules need Pro, \(price). Without them it's free."
+        case .steps: return String(localized: "Steps need Pro, \(price) a month. Rings are free.", comment: "A price")
+        case .distance: return String(localized: "Distance needs Pro, \(price) a month. Rings are free.", comment: "A price")
+        case .workouts: return String(localized: "Workouts need Pro, \(price) a month. Rings are free.", comment: "A price")
+        case .someRings: return String(localized: "Choosing rings needs Pro, \(price) a month. All three are free.", comment: "A price")
+        case .extraRules: return String(localized: "Extra rules need Pro, \(price) a month. Without them it's free.", comment: "A price")
         }
     }
 
@@ -298,10 +305,10 @@ public class CreateCompetitionViewModel: ObservableObject {
         } catch SubscriptionError.userCancelled {
             return false
         } catch SubscriptionError.purchasePending {
-            errorMessage = "Your purchase is waiting for approval. Pro starts as soon as it's approved."
+            errorMessage = String(localized: "Your purchase is waiting for approval. Pro starts as soon as it's approved.")
         } catch {
             Logger.traceError(message: "Pro purchase failed", error: error)
-            errorMessage = "The purchase didn't go through. Try again."
+            errorMessage = String(localized: "The purchase didn't go through. Try again.")
         }
         return false
     }
@@ -329,9 +336,9 @@ public class CreateCompetitionViewModel: ObservableObject {
             limit = CompetitionLimit(reachedBy: Array(competitionManager.competitionOverviews.values),
                                      isUserPro: subscriptionManager.isUserPro)
         case .proSubscriptionRequired:
-            errorMessage = "These rules need Pro. If you just subscribed, try again in a minute."
+            errorMessage = String(localized: "These rules need Pro. If you just subscribed, try again in a minute.")
         default:
-            errorMessage = "We couldn't create it. Check your connection and try again."
+            errorMessage = String(localized: "We couldn't create it. Check your connection and try again.", comment: "A competition")
         }
     }
 

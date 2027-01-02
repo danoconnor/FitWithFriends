@@ -34,15 +34,18 @@ struct CompetitionLimit: Equatable {
     var canUpgrade: Bool { !isUserPro }
 
     var title: String {
-        if isUserPro { return "You're already in \(Self.proCount)" }
-        guard let nextToEnd, nextToEnd.days.untilStart() > 0 else { return "You already have one running" }
-        return "You already have one coming up"
+        if isUserPro { return String(localized: "You're already in \(Self.proCount)", comment: "A number of competitions, always 10") }
+        guard let nextToEnd, nextToEnd.days.untilStart() > 0 else { return String(localized: "You already have one running", comment: "A competition") }
+        return String(localized: "You already have one coming up", comment: "A competition")
     }
 
     /// "Free runs one at a time. Move More, Win More ends Dec 22."
     var message: String {
-        let rule = isUserPro ? "Pro runs up to \(Self.proCount) at a time." : "Free runs one at a time."
+        let rule = isUserPro
+            ? String(localized: "Pro runs up to \(Self.proCount) at a time.", comment: "How many competitions, always 10")
+            : String(localized: "Free runs one at a time.", comment: "The app without Pro allows one competition at a time")
         guard let nextToEnd else { return rule }
-        return "\(rule) \(nextToEnd.competitionName) ends \(nextToEnd.days.lastDay.fwfMonthDay)."
+        let ends = String(localized: "\(nextToEnd.competitionName) ends \(nextToEnd.days.lastDay.fwfMonthDay).", comment: "A competition's name and a date")
+        return "\(rule) \(ends)"
     }
 }

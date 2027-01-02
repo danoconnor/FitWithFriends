@@ -30,6 +30,9 @@ struct CompetitionCardView: View {
         static let tight = Metrics(name: 15, place: 32, headline: 24, detail: 13, spacing: 1, line: .smallWatch, podium: .compact, hasShortText: true)
     }
 
+    /// Small enough for "Commence aujourd’hui" on a 40 mm watch.
+    private static let headlineScale: CGFloat = 0.4
+
     var body: some View {
         ViewThatFits(in: .vertical) {
             page(.regular)
@@ -66,7 +69,7 @@ struct CompetitionCardView: View {
                 }
             }
             .lineLimit(1)
-            .minimumScaleFactor(0.5)
+            .minimumScaleFactor(Self.headlineScale)
 
             Group {
                 if summary.stage == .upcoming {
@@ -84,6 +87,8 @@ struct CompetitionCardView: View {
                     Text(text)
                         .watchFont(index == 0 ? metrics.detail + 2 : metrics.detail, weight: index == 0 ? .bold : .regular)
                         .monospacedDigit()
+                        // The first line starts out larger
+                        .minimumScaleFactor(index == 0 ? 0.65 : 0.75)
                 }
                 if let staleTime {
                     HStack(spacing: 5) {
@@ -121,7 +126,7 @@ struct CompetitionCardView: View {
             Text(summary.headline)
                 .watchFont(metrics.headline + 4, weight: .bold, design: .rounded)
                 .lineLimit(1)
-                .minimumScaleFactor(0.5)
+                .minimumScaleFactor(Self.headlineScale)
             ForEach(summary.details, id: \.self) { text in
                 Text(text)
                     .watchFont(metrics.detail + 1, weight: .semibold)
@@ -164,7 +169,7 @@ struct WatchPodium: View {
                 let index = min(max(entry.place, 1), 3) - 1
                 VStack(spacing: 6) {
                     FriendFace(entry.racer, size: size.faces[index], backdrop: .blue, ring: FWFPalette.medal(for: entry.place))
-                    Text("\(entry.place)")
+                    Text(verbatim: "\(entry.place)")
                         .font(.system(size: 18, weight: .bold, design: .rounded))
                         .foregroundStyle(entry.place == 1 ? FWFPalette.deepBlue : .white)
                         .frame(maxWidth: .infinity)
@@ -178,7 +183,7 @@ struct WatchPodium: View {
         // The steps stand on the bottom of the screen
         .ignoresSafeArea(edges: .bottom)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(entries.map { "\(Standings.ordinal($0.place)), \($0.racer.isYou ? "you" : $0.racer.shortName)" }.joined(separator: ". "))
+        .accessibilityLabel(entries.map { "\(Standings.ordinal($0.place)), \($0.racer.shortListName)" }.joined(separator: ". "))
     }
 }
 

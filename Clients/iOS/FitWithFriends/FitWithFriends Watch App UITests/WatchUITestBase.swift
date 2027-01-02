@@ -68,8 +68,12 @@ class WatchUITestBase: XCTestCase {
         }
 
         app.launchEnvironment.merge(extraEnvironment) { _, new in new }
+        setupApp(app)
         app.launch()
     }
+
+    /// For subclasses, to set up the app before it starts.
+    func setupApp(_ app: XCUIApplication) {}
 
     /// Let requests through again after launching with `offlineAtLaunch`.
     /// Keep the name in sync with OfflineAtLaunchHttpConnector in the app.

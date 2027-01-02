@@ -27,7 +27,12 @@ struct Racer: Identifiable, Equatable {
     var id: String { userId }
 
     /// What to call this person in a list: "You", or their name.
-    var listName: String { isYou ? "You" : fullName }
+    var listName: String { isYou ? Self.you : fullName }
+
+    /// The same where there's little room: "You", or their first name.
+    var shortListName: String { isYou ? Self.you : shortName }
+
+    static var you: String { String(localized: "You", comment: "The user, in a list of people") }
 
     static func initials(firstName: String, lastName: String) -> String {
         let letters = [firstName, lastName].compactMap { $0.trimmingCharacters(in: .whitespaces).first }
@@ -86,16 +91,26 @@ struct RaceGap: Equatable {
     let direction: Direction
     /// The size of the gap with its unit, except for points: "145", "17 min", "1,930 steps".
     let amount: String
+    /// The same without its unit: "1,930". For where the unit is already clear.
+    let amountWithoutUnit: String
     /// The size of the gap as a bare, short number, for under a face: "145", "12.3K".
     let shortAmount: String
+    /// Whether the amount takes a unit in the singular: "1 point", "Under 1 point".
+    let isOneOrLess: Bool
     let change: Change?
 
     /// "145 behind Marcus", "380 ahead of Sarah" or "Tied with Alice", from the user's side.
-    var title: String {
+    var title: String { title(amount: amount) }
+
+    /// "1,930 behind Marcus"
+    var titleWithoutUnit: String { title(amount: amountWithoutUnit) }
+
+    /// The same with the amount written another way, such as "145 points".
+    func title(amount: String) -> String {
         switch direction {
-        case .ahead: return "\(amount) behind \(racer.shortName)"
-        case .behind: return "\(amount) ahead of \(racer.shortName)"
-        case .level: return "Tied with \(racer.shortName)"
+        case .ahead: return String(localized: "\(amount) behind \(racer.shortName)", comment: "How far the user is behind someone: '145 behind Marcus'")
+        case .behind: return String(localized: "\(amount) ahead of \(racer.shortName)", comment: "How far the user is ahead of someone: '380 ahead of Sarah'")
+        case .level: return String(localized: "Tied with \(racer.shortName)")
         }
     }
 
@@ -104,7 +119,7 @@ struct RaceGap: Equatable {
         switch direction {
         case .ahead: return "+\(shortAmount)"
         case .behind: return "\u{2212}\(shortAmount)"
-        case .level: return "tied"
+        case .level: return String(localized: "tied", comment: "Under a face, where a gap like +145 would go")
         }
     }
 
@@ -113,12 +128,12 @@ struct RaceGap: Equatable {
         guard let change else { return nil }
         switch (direction, change) {
         case (.level, _): return nil
-        case let (.ahead, .grew(amount)): return "Gap grew \(amount) today"
-        case let (.ahead, .shrank(amount)): return "Gap closed \(amount) today"
-        case (.ahead, .passed): return "\(racer.shortName) passed you today"
-        case let (.behind, .grew(amount)): return "Lead grew \(amount) today"
-        case let (.behind, .shrank(amount)): return "Lead shrank \(amount) today"
-        case (.behind, .passed): return "You passed \(racer.shortName) today"
+        case let (.ahead, .grew(amount)): return String(localized: "Gap grew \(amount) today", comment: "The gap to someone ahead of the user")
+        case let (.ahead, .shrank(amount)): return String(localized: "Gap closed \(amount) today", comment: "The gap to someone ahead of the user got smaller")
+        case (.ahead, .passed): return String(localized: "\(racer.shortName) passed you today")
+        case let (.behind, .grew(amount)): return String(localized: "Lead grew \(amount) today", comment: "The user's lead over someone")
+        case let (.behind, .shrank(amount)): return String(localized: "Lead shrank \(amount) today", comment: "The user's lead over someone")
+        case (.behind, .passed): return String(localized: "You passed \(racer.shortName) today")
         }
     }
 }
@@ -216,7 +231,9 @@ struct Standings: Equatable {
     /// people next to the user already tell.
     var placesMovedText: String? {
         guard let moved = placesMovedToday, abs(moved) >= 2 else { return nil }
-        return "\(moved > 0 ? "Up" : "Down") \(abs(moved)) places today"
+        return moved > 0
+            ? String(localized: "Up \(moved) places today", comment: "Always 2 or more")
+            : String(localized: "Down \(-moved) places today", comment: "Always 2 or more")
     }
 
     /// What today did, for the gap to the person ahead and the gap to the person behind when both show.
@@ -245,7 +262,9 @@ struct Standings: Equatable {
         return RaceGap(racer: racer,
                        direction: direction,
                        amount: ScoringValueFormatter.difference(abs(difference), unit: unit),
+                       amountWithoutUnit: ScoringValueFormatter.difference(abs(difference), unit: unit, showsUnit: false),
                        shortAmount: ScoringValueFormatter.shortDifference(abs(difference), unit: unit),
+                       isOneOrLess: abs(difference) <= 1,
                        change: change(to: racer, from: you))
     }
 
@@ -274,6 +293,9 @@ struct Standings: Equatable {
 
     /// "1st", "22nd"
     static func ordinal(_ place: Int) -> String {
+        guard AppLanguage.isEnglish else {
+            return String(localized: "place \(place)", comment: "A place in the standings: 3rd. English doesn't use this.")
+        }
         let suffix: String
         switch (place % 100, place % 10) {
         case (11...13, _): suffix = "th"
@@ -284,10 +306,41 @@ struct Standings: Equatable {
         }
         return "\(place)\(suffix)"
     }
+
+    /// "4th of 5"
+    static func ordinal(_ place: Int, of count: Int) -> String {
+        String(localized: "\(ordinal(place)) of \(count)", comment: "A place in the standings: '4th of 5'")
+    }
+}
+
+// MARK: - Short wording
+
+extension Standings {
+    /// What goes in the place of a place until somebody has scored: "All level" or "Just you".
+    var notScoredText: String {
+        count < 2
+            ? String(localized: "Just you", comment: "Nobody else is in the competition yet")
+            : String(localized: "All level", comment: "Everyone in the competition has the same score")
+    }
+
+    /// "5 in", for someone who isn't one of them.
+    var peopleInText: String { String(localized: "\(count) in", comment: "How many people are in a competition") }
+
+    /// "of 5", after a place.
+    var outOfText: String { String(localized: "of \(count)", comment: "A number of people, after a large '3rd'") }
 }
 
 extension CompetitionOverview {
     func standings(for userId: String?) -> Standings {
         Standings(results: currentResults, currentUserId: userId, unit: scoringUnit)
+    }
+
+    /// "Only you so far", "4 friends" or, in a public competition, "120 people".
+    var whoIsInText: String {
+        let count = currentResults.count
+        if count < 2 { return String(localized: "Only you so far", comment: "Nobody else is in the competition yet") }
+        return isPublic
+            ? String(localized: "\(count) people", comment: "In a competition")
+            : String(localized: "\(count) friends", comment: "In a competition")
     }
 }

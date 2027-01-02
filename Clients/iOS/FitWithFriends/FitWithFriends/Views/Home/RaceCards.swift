@@ -16,8 +16,8 @@ private struct RacePlace: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var title: String {
-        guard standings.hasScores else { return standings.count < 2 ? "Just you" : "All level" }
-        return standings.you.map { Standings.ordinal($0.place) } ?? "\(standings.count) in"
+        guard standings.hasScores else { return standings.notScoredText }
+        return standings.you.map { Standings.ordinal($0.place) } ?? standings.peopleInText
     }
 
     var body: some View {
@@ -27,7 +27,7 @@ private struct RacePlace: View {
                 .monospacedDigit()
                 .contentTransition(.numericText())
             if standings.hasScores {
-                Text("of \(standings.count)")
+                Text(standings.outOfText)
                     .fwfFont(.heading, weight: .medium)
             }
             Spacer(minLength: 4)
@@ -71,7 +71,7 @@ struct HeroRaceCard: View {
 
     private var todayText: String? {
         guard let today = standings.you?.today, standings.hasScores else { return nil }
-        return "+\(ScoringValueFormatter.formatCompact(today, unit: competition.scoringUnit))\(competition.scoringUnit == .points ? "" : " \(ScoringValueFormatter.unitName(competition.scoringUnit))") today"
+        return ScoringValueFormatter.todayText(today, unit: competition.scoringUnit)
     }
 
     /// The name on the home card takes the place of the day count.
@@ -153,9 +153,9 @@ struct HeroRaceCard: View {
             // Names keep their capital: "gap grew 24 today", but "Marcus passed you today"
             change = gap.changeText
         } else {
-            change = (standings.placesMovedText ?? gap.changeText).map { $0.prefix(1).lowercased() + $0.dropFirst() }
+            change = (standings.placesMovedText ?? gap.changeText)?.inMidSentence
         }
-        return (Text(gap.title).fontWeight(.semibold) + Text(change.map { " · \($0)" } ?? ""))
+        return (Text(gap.title).fontWeight(.semibold) + Text(verbatim: change.map { " · \($0)" } ?? ""))
             .fwfFont(.detail)
             .lineLimit(2)
             .fixedSize(horizontal: false, vertical: true)
@@ -182,17 +182,17 @@ struct HeroRaceCard: View {
             if standings.hasScores, let you = standings.you {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(Standings.ordinal(you.place)).fwfFont(.place)
-                    Text("of \(standings.count)").fwfFont(.body, weight: .semibold)
+                    Text(standings.outOfText).fwfFont(.body, weight: .semibold)
                 }
             } else {
-                Text(standings.count < 2 ? "Only you so far" : "All level").fwfFont(.title)
+                Text(standings.count < 2 ? competition.whoIsInText : standings.notScoredText).fwfFont(.title)
             }
             Text(competition.days.leftText()).fwfFont(.body, weight: .semibold)
             if let gap = standings.headlineGap {
                 Text(gap.title).fwfFont(.body)
                 // The next person up is often not first, and first place is who they're after
                 if let leader = standings.leader, leader.userId != gap.racer.userId, let gapToFirst = standings.gap(to: leader) {
-                    Text("\(gapToFirst.title) in 1st").fwfFont(.body)
+                    Text("\(gapToFirst.title) in 1st", comment: "'390 behind Alice in 1st'").fwfFont(.body)
                 }
             }
             if let todayText {
@@ -214,8 +214,6 @@ struct UpcomingRaceCard: View {
 
     private var standings: Standings { competition.standings(for: userId) }
 
-    private var startText: String { competition.days.startText() }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if showsName {
@@ -227,7 +225,7 @@ struct UpcomingRaceCard: View {
                 .padding(.bottom, 8)
             }
             FWFAdaptiveStack(verticalAlignment: .firstTextBaseline) {
-                Text("Starts \(startText)")
+                Text(competition.days.startText())
                     .fwfFont(.display)
                     .minimumScaleFactor(0.7)
                 Spacer(minLength: 0)
@@ -245,7 +243,7 @@ struct UpcomingRaceCard: View {
             FWFDivider(color: .white.opacity(0.25)).padding(.vertical, 13)
             Text(competition.days.untilStart() == 1
                  ? "Everyone starts level at midnight tonight."
-                 : "Everyone starts level at midnight on \(startText).")
+                 : "Everyone starts level at midnight on \(competition.days.startDayText()).")
                 .fwfFont(.detail)
                 .fixedSize(horizontal: false, vertical: true)
         }

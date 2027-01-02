@@ -47,7 +47,7 @@ struct UserNameInputView: View {
                         .fwfFont(.body, weight: .semibold)
                         .foregroundStyle(Color("Ink"))
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Text("how friends see you")
+                    Text("how friends see you", comment: "Beside the name someone typed")
                         .fwfFont(.detail)
                         .foregroundStyle(Color("InkSoft"))
                 }
@@ -64,19 +64,19 @@ struct UserNameInputView: View {
         .onAppear { focus = .first }
     }
 
-    private func field(_ label: String, text: Binding<String>, field: Field) -> some View {
+    private func field(_ label: LocalizedStringResource, text: Binding<String>, field: Field) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(label)
                 .fwfFont(.caption)
                 .foregroundStyle(Color("InkSoft"))
                 .accessibilityHidden(true)
-            TextField("", text: text)
+            TextField(text: text) { Text(label) }
                 .fwfFont(.heading)
                 .foregroundStyle(Color("Ink"))
                 .textInputAutocapitalization(.words)
                 .autocorrectionDisabled()
                 .focused($focus, equals: field)
-                .accessibilityLabel(label)
+                .accessibilityLabel(Text(label))
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 11)
