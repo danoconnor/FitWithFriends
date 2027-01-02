@@ -6,7 +6,8 @@ import { getWeekTemplates } from '../utilities/weeklyCompetitionSchedule';
 import * as UserQueries from '../sql/users.queries';
 import * as OAuthQueries from '../sql/oauth.queries';
 import * as ActivityDataQueries from '../sql/activityData.queries';
-import { sendPushNotifications } from '../utilities/apnsHelper';
+import { Notification, sendPushNotifications } from '../utilities/apnsHelper';
+import { placeForScore, processingNotification, resultsNotification } from '../utilities/competitionNotifications';
 import { CompetitionState } from '../utilities/enums/CompetitionState';
 import { handleError } from '../utilities/errorHelpers';
 import * as UserHelpers from '../utilities/userHelpers';
@@ -322,16 +323,6 @@ async function archiveCompetitions(now: Date): Promise<{ result: string; warning
         : { result };
 }
 
-// Converts a 1-based placement into the wording used in the results notification.
-function ordinalPlace(place: number): string {
-    switch (place) {
-        case 1: return 'first';
-        case 2: return 'second';
-        case 3: return 'third';
-        default: return `${place}th`;
-    }
-}
-
 // Sends the two end-of-competition push notifications per-user, at each member's
 // local ~8am (their preferred_timezone, falling back to the competition timezone):
 //   - "processing" while the competition is in the ProcessingResults state
@@ -369,20 +360,15 @@ async function sendDueCompetitionNotifications(now: Date): Promise<{ result: str
         const displayName = rows[0].display_name;
         const competitionTimezone = rows[0].iana_timezone;
 
-        // Build the placement ranking once (archived only) from frozen final_points,
-        // across ALL members including bots so positions match the leaderboard.
-        let placeByUser: Map<string, number> | null = null;
-        if (state === CompetitionState.Archived) {
-            const allMembers = await CompetitionQueries.getUsersForCompetition({ competitionId });
-            const ranked = allMembers
-                .map(m => ({ userId: UserHelpers.convertBufferToUserId(m.user_id), points: m.final_points ?? 0 }))
-                .sort((a, b) => b.points - a.points);
-            placeByUser = new Map(ranked.map((m, i) => [m.userId, i + 1]));
-        }
+        // Places come from the frozen final_points of ALL members including bots, so they
+        // match the leaderboard.
+        const finalScores = state === CompetitionState.Archived
+            ? (await CompetitionQueries.getUsersForCompetition({ competitionId })).map(m => m.final_points ?? 0)
+            : [];
 
         // Select the members whose local morning window has arrived and who still
         // need this competition's notification.
-        const notifications: { userId: string; title: string; body: string }[] = [];
+        const notifications: Notification[] = [];
         const eligibleUserIds: string[] = [];
         for (const row of rows) {
             const alreadySent = state === CompetitionState.Archived
@@ -399,19 +385,13 @@ async function sendDueCompetitionNotifications(now: Date): Promise<{ result: str
 
             eligibleUserIds.push(row.user_id);
             if (state === CompetitionState.Archived) {
-                const place = placeByUser!.get(row.user_id) ?? 0;
-                const points = row.final_points ?? 0;
+                const score = row.final_points ?? 0;
                 notifications.push({
                     userId: row.user_id,
-                    title: `The competition "${displayName}" has ended!`,
-                    body: `You came in ${ordinalPlace(place)} place with ${points} points!`,
+                    ...resultsNotification(displayName, placeForScore(score, finalScores), score, row.scoring_rules)
                 });
             } else {
-                notifications.push({
-                    userId: row.user_id,
-                    title: `The competition "${displayName}" has ended!`,
-                    body: 'The final results are being processed and will be posted tomorrow',
-                });
+                notifications.push({ userId: row.user_id, ...processingNotification(displayName) });
             }
         }
 

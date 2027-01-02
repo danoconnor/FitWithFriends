@@ -5,11 +5,15 @@ import { DefaultAzureCredential } from '@azure/identity';
 import { SecretClient } from '@azure/keyvault-secrets';
 import * as PushNotificationQueries from '../sql/pushNotifications.queries';
 import { convertUserIdToBuffer } from './userHelpers';
+import { AppText } from './competitionNotifications';
 
 export interface Notification {
     userId: string;
     title: string;
     body: string;
+    // Texts that the app shows in the phone's language in place of the title and body, if it has them
+    localizedTitle?: AppText;
+    localizedBody?: AppText;
 }
 
 export interface SendResult {
@@ -55,10 +59,8 @@ export async function sendPushNotifications(notifications: Notification[]): Prom
     const failures: Array<{ userId: string; reason: string }> = [];
     const succeededUserIds = new Set<string>();
     const notificationTokenPairs: Array<{
-        userId: string;
+        notification: Notification;
         pushToken: string;
-        title: string;
-        body: string;
     }> = [];
     for (const notification of notifications) {
         const tokens = usersToPushTokens[notification.userId] || [];
@@ -68,12 +70,7 @@ export async function sendPushNotifications(notifications: Notification[]): Prom
             failures.push({ userId: notification.userId, reason: 'no registered push token' });
         }
         for (const pushToken of tokens) {
-            notificationTokenPairs.push({
-                userId: notification.userId,
-                pushToken,
-                title: notification.title,
-                body: notification.body
-            });
+            notificationTokenPairs.push({ notification, pushToken });
         }
     }
 
@@ -82,17 +79,15 @@ export async function sendPushNotifications(notifications: Notification[]): Prom
     for (let i = 0; i < notificationTokenPairs.length; i += batchSize) {
         const batch = notificationTokenPairs.slice(i, i + batchSize);
         const results = await Promise.all(
-            batch.map(({ userId, pushToken, title, body }) =>
-                sendPushNotification(userId, pushToken, title, body, apnsToken)
-            )
+            batch.map(({ notification, pushToken }) => sendPushNotification(notification, pushToken, apnsToken))
         );
         for (let j = 0; j < results.length; j++) {
             if (results[j].delivered) {
                 sent++;
-                succeededUserIds.add(batch[j].userId);
+                succeededUserIds.add(batch[j].notification.userId);
             } else {
                 failed++;
-                failures.push({ userId: batch[j].userId, reason: results[j].reason });
+                failures.push({ userId: batch[j].notification.userId, reason: results[j].reason });
             }
         }
     }
@@ -219,9 +214,10 @@ function makeApnsRequest(path: string, bodyStr: string, apnsToken: string, bundl
     });
 }
 
-async function sendPushNotification(userId: string, pushToken: string, notificationTitle: string, notificationBody: string, apnsToken: string): Promise<{ delivered: boolean; reason: string }> {
+async function sendPushNotification(notification: Notification, pushToken: string, apnsToken: string): Promise<{ delivered: boolean; reason: string }> {
+    const { userId, title, body } = notification;
     if (isTestEnvironment()) {
-        console.log(`Mock push notification to userId ${userId} with token ${pushToken}: ${notificationTitle} - ${notificationBody}`);
+        console.log(`Mock push notification to userId ${userId} with token ${pushToken}: ${title} - ${body}`);
         return { delivered: true, reason: '' };
     }
 
@@ -233,10 +229,7 @@ async function sendPushNotification(userId: string, pushToken: string, notificat
     // See https://developer.apple.com/documentation/usernotifications/generating-a-remote-notification#Create-the-JSON-payload
     const payload = {
         aps: {
-            alert: {
-                title: notificationTitle,
-                body: notificationBody
-            }
+            alert: makeAlert(notification)
         }
     };
 
@@ -293,6 +286,22 @@ async function sendPushNotification(userId: string, pushToken: string, notificat
         console.error('Error sending push notification:', error);
         return { delivered: false, reason };
     }
+}
+
+function makeAlert({ title, body, localizedTitle, localizedBody }: Notification): Record<string, string | string[]> {
+    return {
+        title: fallbackText(title, localizedTitle),
+        body: fallbackText(body, localizedBody),
+        ...(localizedTitle && { 'title-loc-key': localizedTitle.key, 'title-loc-args': localizedTitle.args ?? [] }),
+        ...(localizedBody && { 'loc-key': localizedBody.key, 'loc-args': localizedBody.args ?? [] })
+    };
+}
+
+// iOS shows the title and body when the app has no text for the key. If there are arguments it
+// first reads them as a format, twice, so "100% Effort" would arrive as "100Effort". Seen on
+// iOS 17, 26 and 27.
+function fallbackText(text: string, localized: AppText | undefined): string {
+    return localized?.args?.length ? text.replaceAll('%', '%%%%') : text;
 }
 
 // Parse and normalize an EC/PKCS8 private key stored in Key Vault.

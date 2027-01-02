@@ -69,6 +69,7 @@ SELECT
     c.display_name,
     c.iana_timezone,
     c.state,
+    c.scoring_rules,
     encode(uc.user_id::bytea, 'hex') AS "user_id!",
     u.preferred_timezone,
     uc.final_points,
