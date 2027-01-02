@@ -6,7 +6,7 @@
 //
 
 
-public class UserCompetitionPoints: IdentifiableBase, Codable, Comparable {
+public class UserCompetitionPoints: Identifiable, Codable, Comparable {
     enum CodingKeys: String, CodingKey {
         case userId
         case firstName
@@ -16,6 +16,7 @@ public class UserCompetitionPoints: IdentifiableBase, Codable, Comparable {
     }
 
     let userId: String
+    public var id: String { userId }
     let firstName: String
     let lastName: String
     let totalPoints: Double?
@@ -36,6 +37,10 @@ public class UserCompetitionPoints: IdentifiableBase, Codable, Comparable {
 
     public static func == (lhs: UserCompetitionPoints, rhs: UserCompetitionPoints) -> Bool {
         return lhs.userId == rhs.userId
+            && lhs.firstName == rhs.firstName
+            && lhs.lastName == rhs.lastName
+            && lhs.totalPoints == rhs.totalPoints
+            && lhs.pointsToday == rhs.pointsToday
     }
 
     public static func < (lhs: UserCompetitionPoints, rhs: UserCompetitionPoints) -> Bool {
@@ -56,6 +61,9 @@ public class UserCompetitionPoints: IdentifiableBase, Codable, Comparable {
 
         // Default to ordering by name if there are no points,
         // or the total points and points today are both equal
-        return lhs.displayName > rhs.displayName
+        if lhs.displayName != rhs.displayName {
+            return lhs.displayName < rhs.displayName
+        }
+        return lhs.userId < rhs.userId
     }
 }

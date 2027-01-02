@@ -7,6 +7,7 @@ import Combine
 import Foundation
 
 public class MockSubscriptionManager: ISubscriptionManager {
+    public var proMonthlyPrice = "$2.99"
     @Published var return_isUserPro: Bool = false
     public var isUserPro: Bool {
         return_isUserPro
@@ -18,12 +19,15 @@ public class MockSubscriptionManager: ISubscriptionManager {
 
     public var purchaseProSubscriptionCallCount = 0
     public var return_purchaseProSubscription_error: Error?
+    /// Whether a purchase that goes through turns Pro on right away.
+    public var purchaseTurnsProOn = true
     public func purchaseProSubscription() async throws {
         purchaseProSubscriptionCallCount += 1
 
         if let error = return_purchaseProSubscription_error {
             throw error
         }
+        if purchaseTurnsProOn { return_isUserPro = true }
     }
 
     public var restorePurchasesCallCount = 0

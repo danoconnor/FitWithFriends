@@ -17,6 +17,9 @@ public class SubscriptionManager: ISubscriptionManager, ObservableObject {
     @Published private(set) var isUserPro: Bool = false
     var isUserProPublisher: Published<Bool>.Publisher { $isUserPro }
 
+    /// The US price, until the App Store has answered with the one for the user's country.
+    private(set) var proMonthlyPrice = "$2.99"
+
     init(subscriptionService: ISubscriptionService) {
         self.subscriptionService = subscriptionService
 
@@ -94,7 +97,19 @@ public class SubscriptionManager: ISubscriptionManager, ObservableObject {
         }
     }
 
+    private func loadPrice() async {
+        do {
+            guard let product = try await Product.products(for: [Self.proMonthlyProductId]).first else { return }
+            let price = product.displayPrice
+            await MainActor.run { proMonthlyPrice = price }
+        } catch {
+            Logger.traceWarning(message: "Could not load the price of Pro: \(error)")
+        }
+    }
+
     func checkSubscriptionStatus() async {
+        Task { await loadPrice() }
+
         var foundValidEntitlement = false
         var jwsToValidate: String? = nil
 

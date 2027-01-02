@@ -22,6 +22,9 @@ public protocol IUserService {
                     idToken: String,
                     authorizationCode: String) async throws
 
+    /// The signed-in user's own name. Servers from before this was added answer with an error.
+    func getCurrentUser() async throws -> User
+
     /// Permanently deletes the currently authenticated user's account and all associated data.
     func deleteAccount() async throws
 

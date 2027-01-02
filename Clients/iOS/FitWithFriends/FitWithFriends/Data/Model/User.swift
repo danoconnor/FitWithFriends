@@ -7,4 +7,7 @@
 
 import Foundation
 
-public class User: Decodable {}
+public struct User: Decodable, Equatable {
+    public let firstName: String
+    public let lastName: String
+}
